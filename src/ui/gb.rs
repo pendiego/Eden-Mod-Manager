@@ -8,9 +8,9 @@ use gpui_kit::accesskit::Role;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Animation, AnimationExt as _, AnyElement, BoxShadow, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
+    Animation, AnimationExt as _, AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
     ObjectFit, ParentElement as _, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img,
-    point, px, relative,
+    px, relative,
 };
 
 use super::model::{self, GbFilter, Sort};
@@ -78,17 +78,6 @@ fn first_page() -> usize {
         return usize::MAX;
     }
     PAGE
-}
-
-/// Contorno de foco que não ocupa espaço no cartão.
-fn ring(p: &Pal) -> BoxShadow {
-    BoxShadow {
-        color: p.focus,
-        offset: point(px(0.), px(0.)),
-        blur_radius: px(0.),
-        spread_radius: px(2.),
-        inset: false,
-    }
 }
 
 /// Marca o primeiro desenho dos cartões para o medidor.
@@ -312,7 +301,8 @@ impl View {
     }
 
     pub(super) fn render_gb_status(&self, kind: GbStatusKind, cols: usize, p: &Pal, cx: &mut Context<Self>) -> Div {
-        let line = |text: String| panel_text(text, p).flex().flex_wrap().items_center().gap(u(8.));
+        // `max_w_full`: o endereço no erro de rede não tem espaços e passaria do painel
+        let line = |text: String| panel_text(div().max_w_full().child(text), p).flex().flex_wrap().items_center().gap(u(8.));
         let body: AnyElement = match kind {
             GbStatusKind::Loading => {
                 let text = self.t(if self.prefs.gb_all { K::GbLoadingAll } else { K::GbLoading });
@@ -519,7 +509,7 @@ impl View {
             );
 
         let star = if m.featured { "★ " } else { "" };
-        let (focus, open_id) = (ring(p), id.to_string());
+        let (focus, open_id) = (p.focus, id.to_string());
         let main = div()
             .id("open")
             .role(Role::Button)
@@ -527,7 +517,7 @@ impl View {
             .tab_index(0)
             .cursor_pointer()
             .rounded_t(u(10.))
-            .focus_visible(|s| s.shadow(vec![focus]))
+            .focus_visible(|s| s.border_2().m(px(-2.)).border_color(focus)) // a margem devolve o espaço da borda
             .tooltip(tip(m.entry.name.clone()))
             .on_click(cx.listener(move |v, _, window, cx| {
                 if let Some(m) = v.gb.mods.iter().find(|m| m.entry.id == open_id).cloned() {

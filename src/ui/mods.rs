@@ -264,8 +264,8 @@ pub(super) fn panel_head(p: &Pal) -> Div {
         .font_weight(FontWeight::MEDIUM)
 }
 
-pub(super) fn panel_text(text: impl Into<SharedString>, p: &Pal) -> Div {
-    div().px(u(16.)).py(u(14.)).text_color(p.muted).child(text.into())
+pub(super) fn panel_text(text: impl IntoElement, p: &Pal) -> Div {
+    div().px(u(16.)).py(u(14.)).text_color(p.muted).child(text)
 }
 
 // ---------------------------------------------------------------- fluxos assíncronos
@@ -327,9 +327,14 @@ async fn fetch_catalog(this: &WeakEntity<View>, force: bool, cx: &mut AsyncWindo
 
 async fn load_games(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<()> {
     let (app, emu_gen) = this.update(cx, |v, _| (v.app.clone(), v.mods.emu_gen)).ok()?;
-    let games = run(this, cx, block(move || app::list_games(app))).await.unwrap_or_default();
+    // sem `run`: ele apagaria o erro do catálogo antes de o usuário ver
+    let games = block(move || app::list_games(app)).await;
     this.update_in(cx, |v, window, cx| {
         if v.mods.emu_gen == emu_gen {
+            let games = games.unwrap_or_else(|e| {
+                v.error = Some(e);
+                Vec::new()
+            });
             v.set_games(games, window, cx);
         }
     })

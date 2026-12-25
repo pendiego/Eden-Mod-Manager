@@ -18,6 +18,7 @@ use std::sync::Arc;
 use futures::StreamExt as _;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::{ActiveTheme as _, Theme};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, AsyncWindowContext, Context, Entity, FontWeight, InteractiveElement as _,
@@ -186,6 +187,14 @@ impl View {
             cx.observe_window_appearance(window, |v, window, cx| {
                 v.dark = theme::is_dark(window.appearance());
                 v.apply_theme(window, cx);
+            }),
+            // o tema do kit também muda por fora da janela (o `appearance` do driver)
+            cx.observe_global_in::<Theme>(window, |v, window, cx| {
+                let dark = cx.theme().mode.is_dark();
+                if v.dark != dark {
+                    v.dark = dark;
+                    v.apply_theme(window, cx);
+                }
             }),
             cx.observe_window_activation(window, |v, window, cx| {
                 if window.is_window_active() {
@@ -711,7 +720,7 @@ mod window_tests {
             assert!(view.read(cx).prefs.guide_seen);
         })
         .unwrap();
-        // o kit dá o foco inicial ao primeiro botão, e aqui ele é "Entendi"
+        // o foco começa no corpo: Enter só vale depois de Tab chegar ao botão
         cx.executor().advance_clock(std::time::Duration::from_secs(1));
         cx.update_window(window, |_, window, cx| {
             view.update(cx, |v, cx| v.open_modal(ModalKind::Guide, window, cx));
@@ -721,6 +730,9 @@ mod window_tests {
         cx.run_until_parked();
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
+            window.press("enter", cx);
+            assert!(view.read(cx).modal_open(ModalKind::Guide));
+            window.press("tab", cx);
             window.press("enter", cx);
             assert!(!view.read(cx).modal_open(ModalKind::Guide));
         })

@@ -1,6 +1,7 @@
 //! Menu do logotipo e diálogos. As seções de Configurações ficam em `settings.rs`.
 //! O backend de atualização é `update.rs`.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -10,8 +11,8 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, Size, WindowExt as _, dialog::DialogId};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Anchor, AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ObjectFit, ParentElement as _, Pixels, Render, Role, SharedString, Stateful, StatefulInteractiveElement as _,
+    Anchor, AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, FontWeight, InteractiveElement as _,
+    IntoElement, ObjectFit, ParentElement as _, Pixels, Render, Role, SharedString, Stateful, StatefulInteractiveElement as _,
     Styled as _, StyledImage as _, Subscription, Window, div, img, px, relative,
 };
 
@@ -59,13 +60,17 @@ struct Choice {
 pub(crate) struct Modal {
     view: Entity<View>,
     kind: ModalKind,
+    /// Foco inicial: o corpo, como no `<dialog>` antigo. O kit focaria o primeiro botão, e um Enter
+    /// logo depois de abrir trocaria o idioma ou abriria o navegador.
+    focus: FocusHandle,
     _obs: Subscription,
 }
 
 impl Render for Modal {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let kind = self.kind;
-        self.view.update(cx, |v, cx| v.render_modal(kind, window, cx))
+        let content = self.view.update(cx, |v, cx| v.render_modal(kind, window, cx));
+        div().track_focus(&self.focus).child(content)
     }
 }
 
@@ -104,12 +109,22 @@ impl View {
         }
         let view = cx.entity();
         // fora do construtor abaixo, que roda de novo a cada redesenho
-        let modal =
-            cx.new(|cx| Modal { _obs: cx.observe(&view, |_, _, cx| cx.notify()), view: view.clone(), kind });
+        let focus = cx.focus_handle();
+        let modal = cx.new(|cx| Modal {
+            _obs: cx.observe(&view, |_, _, cx| cx.notify()),
+            view: view.clone(),
+            kind,
+            focus: focus.clone(),
+        });
         let weak = cx.weak_entity();
-        let id = window.open_dialog(cx, move |dialog, _, cx| {
+        let just_opened = Cell::new(true);
+        let id = window.open_dialog(cx, move |dialog, window, cx| {
+            if just_opened.replace(false) {
+                focus.focus(window, cx);
+            }
             let (on_cancel, on_close) = (weak.clone(), weak.clone());
             dialog
+                .centered()
                 .w(px(kind.width() * zoom(cx)))
                 .px(u(22.))
                 .py(u(20.))
@@ -295,9 +310,14 @@ impl View {
             .rounded(px(10. * self.zoom))
             .tooltip(label.clone())
             .accessibility_label(label)
-            .child(img(logo()).size(u(32.)))
-            // à direita do logotipo, para não cobrir o trilho
-            .dropdown_menu_with_anchor(Anchor::LeftCenter, move |menu, _, cx| {
+            // o logotipo é branco: no tema claro precisa de um fundo escuro
+            .child(if p.dark {
+                div().child(img(logo()).size(u(32.)))
+            } else {
+                div().p(u(3.)).rounded(u(8.)).bg(p.primary).child(img(logo()).size(u(26.)))
+            })
+            // abaixo do logotipo: ao lado ele ficaria centrado e sairia pelo topo da janela
+            .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, cx| {
                 items.iter().fold(menu.min_w(px(210. * zoom(cx))), |menu, (i, label, off, run)| {
                     let (i, off, run, view, text) = (*i, *off, *run, view.clone(), label.clone());
                     let item = PopupMenuItem::element(move |_, _| {
@@ -806,7 +826,8 @@ pub(super) fn actions() -> Div {
 
 /// Área do meio que rola, para título e botões ficarem sempre visíveis.
 pub(super) fn scroll(id: impl Into<gpui_kit::ElementId>, max_h: Pixels) -> Scroll {
-    div().h_auto().max_h(max_h).overflow_y_scrollbar().id(id)
+    // espaço para a barra de rolagem não cobrir o conteúdo
+    div().h_auto().max_h(max_h).pr(u(12.)).overflow_y_scrollbar().id(id)
 }
 
 type Scroll = gpui_kit::component::scroll::Scrollable<Div>;
@@ -828,7 +849,7 @@ mod window_tests {
     use crate::i18n::Lang;
     use crate::install::{Prepared, RootInfo};
     use crate::prefs::UiPrefs;
-    use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
     use gpui_kit::{AnyWindowHandle, TestAppContext};
 
     fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<View>) {
@@ -907,6 +928,9 @@ mod window_tests {
             window.render_frame(cx);
             window.click("logo", cx);
             window.render_frame(cx);
+            let items = window.find_all_by_role(Role::MenuItem);
+            assert_eq!(items.len(), 3);
+            assert!(items.iter().all(|i| i.bounds().top() >= px(0.)), "menu cortado no topo da janela");
             window.press("down", cx);
             window.press("enter", cx);
         })
@@ -915,6 +939,8 @@ mod window_tests {
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             assert!(view.read(cx).modal_open(ModalKind::Settings));
+            window.press("enter", cx);
+            assert_eq!(view.read(cx).lang, Lang::En, "Enter logo ao abrir não troca o idioma");
             window.click("Português", cx);
             assert_eq!(view.read(cx).lang, Lang::Pt);
             window.press("escape", cx);
