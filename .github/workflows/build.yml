@@ -139,8 +139,7 @@ jobs:
           sudo apt-get install -y "./$(ls dist/*.deb)"
           BIN=$(command -v eden-mod-manager)
           ldd "$BIN" | tee ldd.txt
-          ! grep -q 'not found' ldd.txt
-          ! grep -qiE 'webkit|javascriptcore' ldd.txt
+          if grep -qiE 'not found|webkit|javascriptcore' ldd.txt; then exit 1; fi
       - name: Abre no Xvfb e se atualiza (AppImage)
         # Sem exigência de imagem: no Xvfb e no Xorg dummy a janela sai preta; o desenho no Linux não está comprovado.
         run: |
