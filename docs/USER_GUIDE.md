@@ -115,6 +115,8 @@ Click the app icon at the top left to open Settings, the in-app Guide or the upd
 
 Settings include emulator folders, cache, NSZ tools and update preferences. The app checks for updates on launch by default. You can disable this check in Settings.
 
+When you upgrade from an older version, the interface preferences (language, window transparency, automatic update check, GameBanana filters and the first-run guide state) reset to their defaults once, because they are now stored in the app's configuration file instead of the old interface storage. Emulator folders, installed mods and the cache are kept.
+
 Default data folders:
 
 | Emulator | Windows | Linux | macOS |

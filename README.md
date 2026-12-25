@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="static/logo.png" alt="Eden Mod Manager" width="96" />
+<img src="assets/logo.png" alt="Eden Mod Manager" width="96" />
 
 # Eden Mod Manager
 
@@ -24,8 +24,10 @@ Get the latest build from the [Releases page](https://github.com/pendiego/Eden-M
 |---|---|---|
 | Windows | `*-setup.exe` | Installer |
 | Windows | `EdenModManager-portable.zip` | No install; stores app data beside the `.exe` |
-| Linux | `.deb`, `.AppImage` | Needs WebKitGTK 4.1 |
+| Linux | `.deb`, `.AppImage` | Needs a Vulkan or OpenGL driver and X11/XWayland |
 | macOS | `.dmg` | Apple Silicon; not notarized |
+
+The Linux window has not yet been verified to render on a real desktop; CI only proves the process starts and stays alive.
 
 ## Quick start
 
@@ -89,16 +91,19 @@ See the [User Guide](docs/USER_GUIDE.md) for setup, mod installation, supported 
 
 ## Build from source
 
-Requirements: Node.js 22+, stable Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/). On Debian or Ubuntu:
+Requirements: stable Rust and a C compiler. No Node.js or system web view is needed. On Debian or Ubuntu:
 
 ```sh
-sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf
-npm ci
-npm run tauri dev
-npm run tauri build
+sudo apt install build-essential libfontconfig-dev libwayland-dev libxkbcommon-dev \
+  libxkbcommon-x11-dev libx11-xcb-dev libssl-dev libzstd-dev libvulkan1 mesa-vulkan-drivers
+cargo run
+cargo build
+cargo test
 ```
 
-Run checks with `npm run check` and `cargo test --manifest-path src-tauri/Cargo.toml`.
+The default profile is `dev-fast` (from `.cargo/config.toml`). On Linux the app needs a Vulkan or OpenGL driver and X11/XWayland.
+
+UI tests and screenshots use the gpui-kit driver: `GPUI_KIT_DRIVER=stdin cargo run --features driver` reads commands from stdin.
 
 ## Credits
 
