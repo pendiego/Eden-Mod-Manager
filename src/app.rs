@@ -259,7 +259,6 @@ pub(crate) async fn gamebanana_mods(app: AppHandle, tid: String, name: String, a
     Ok(list)
 }
 
-#[derive(Deserialize)]
 pub(crate) struct PrefetchGame {
     pub(crate) tid: String,
     pub(crate) name: Option<String>,

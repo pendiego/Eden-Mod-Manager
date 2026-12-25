@@ -65,6 +65,7 @@ macro_rules! dict {
         const EN_TABLE: &[&str] = &[$($en),*];
 
         impl K {
+            #[cfg(test)]
             pub const ALL: &'static [K] = &[$(K::$key),*];
 
             pub fn raw(self, lang: Lang) -> &'static str {
@@ -386,12 +387,11 @@ const ERR_EN: &[(&str, &str)] = &[
     ("Múltiplos perfis de usuário encontrados com save deste jogo. Destino ambíguo.", "Multiple user profiles found with save data for this game. Destination ambiguous."),
     ("Pasta de save deste jogo não encontrada nos perfis. Inicie o jogo ao menos uma vez no emulador.", "Save folder for this game not found in profiles. Start the game at least once in the emulator."),
     ("Save deste jogo não encontrado no Ryujinx. Inicie o jogo ao menos uma vez no emulador.", "Save data for this game not found in Ryujinx. Start the game at least once in the emulator."),
-    // Falhas do próprio app (pasta de dados e prefs.json).
     ("Pasta do app não encontrada", "App folder not found"),
     ("Falha ao salvar preferências: ", "Failed to save preferences: "),
 ];
 
-/// Erros do backend chegam em português; em inglês, troca o primeiro par conhecido.
+/// Erros do backend chegam em português; em inglês, troca a primeira ocorrência de cada par conhecido.
 pub fn tr_err(lang: Lang, msg: &str) -> String {
     if lang != Lang::En {
         return msg.to_string();
@@ -469,7 +469,6 @@ mod tests {
             tr_err(Lang::En, "Arquivo do jogo não encontrado nas pastas de jogos do emulador"),
             "Game file not found in the emulator's game folders"
         );
-        // só a primeira ocorrência, como no Svelte
         assert_eq!(tr_err(Lang::En, "Arquivo inválido e Arquivo inválido"), "Invalid file e Arquivo inválido");
     }
 }

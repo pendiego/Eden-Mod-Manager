@@ -1,5 +1,4 @@
 //! Aba Mods: emulador, catálogo, jogos, lista do repositório, instalados e fluxos de instalação.
-//! As assinaturas `pub(crate)` são chamadas por outras áreas.
 //!
 //! Tudo que rola no detalhe é uma lista virtual só: `Row` descreve cada linha e `sync_rows` troca
 //! apenas o trecho que mudou, para a rolagem não voltar ao topo.
@@ -270,7 +269,7 @@ pub(super) fn panel_text(text: impl IntoElement, p: &Pal) -> Div {
 
 // ---------------------------------------------------------------- fluxos assíncronos
 
-/// `reloadEmu`: relê emulador e pasta salvos e recarrega tudo que depende deles.
+/// Relê emulador e pasta salvos e recarrega tudo que depende deles.
 async fn reload(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<()> {
     let app = this
         .update(cx, |v, _| {
@@ -367,7 +366,7 @@ async fn load_covers(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Op
     }
 }
 
-/// `refreshInstalled`: instalados e conflitos do jogo aberto.
+/// Instalados e conflitos do jogo aberto.
 async fn reload_installed(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<()> {
     let (app, tid) = this
         .update_in(cx, |v, window, cx| {
@@ -381,28 +380,28 @@ async fn reload_installed(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) 
     };
     let several = installed.len() > 1;
     // resposta de um jogo que já não é o aberto não vale
-    let apply = |v: &mut View, cx: &mut Context<View>, f: &mut dyn FnMut(&mut View)| {
-        let current = v.mods.selected.as_deref() == Some(tid.as_str());
-        if current {
-            f(v);
-            v.mods_changed(cx);
-        }
-        current
-    };
-    let mut installed = Some(installed);
     let current = this
         .update(cx, |v, cx| {
-            apply(v, cx, &mut |v| {
-                v.mods.installed = installed.take().unwrap_or_default();
-                if !several {
-                    v.mods.conflicts.clear();
-                }
-            })
+            if v.mods.selected.as_deref() != Some(tid.as_str()) {
+                return false;
+            }
+            v.mods.installed = installed;
+            if !several {
+                v.mods.conflicts.clear();
+            }
+            v.mods_changed(cx);
+            true
         })
         .ok()?;
     if current && several {
-        let mut found = Some(back(install::list_conflicts(app, tid.clone())).await.unwrap_or_default());
-        this.update(cx, |v, cx| apply(v, cx, &mut |v| v.mods.conflicts = found.take().unwrap_or_default())).ok()?;
+        let conflicts = back(install::list_conflicts(app, tid.clone())).await.unwrap_or_default();
+        this.update(cx, |v, cx| {
+            if v.mods.selected.as_deref() == Some(tid.as_str()) {
+                v.mods.conflicts = conflicts;
+                v.mods_changed(cx);
+            }
+        })
+        .ok()?;
     }
     Some(())
 }
@@ -454,7 +453,7 @@ async fn peek_all(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Optio
     .ok()
 }
 
-/// `stage`: baixa e abre o pacote; instala direto ou abre o diálogo que falta.
+/// Baixa e abre o pacote; instala direto ou abre o diálogo que falta.
 async fn stage(
     this: &WeakEntity<View>,
     cx: &mut AsyncWindowContext,
@@ -521,7 +520,7 @@ async fn commit(
     reload_installed(this, cx).await
 }
 
-/// `launchGame`: pede o executável ou o arquivo do jogo só quando o app não os acha (ficam salvos).
+/// Pede o executável ou o arquivo do jogo só quando o app não os acha (ficam salvos).
 async fn launch(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<()> {
     let (app, tid, name) = this
         .update(cx, |v, cx| {
@@ -577,8 +576,6 @@ async fn launch(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<
 }
 
 impl View {
-    // ------------------------------------------------------------ consultas usadas pelas outras áreas
-
     pub(crate) fn selected_game(&self) -> Option<&Game> {
         let tid = self.mods.selected.as_deref()?;
         self.mods.games.iter().find(|g| g.tid == tid)
@@ -687,7 +684,6 @@ impl View {
         cx.spawn_in(window, async move |this, cx| load_covers(&this, cx).await).detach();
     }
 
-    /// `select`: abre um jogo.
     pub(crate) fn select_game(&mut self, tid: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.mods.selected.as_deref() != Some(tid.as_str()) {
             self.thumbs.update(cx, |t, cx| t.clear(window, cx));
@@ -781,9 +777,7 @@ impl View {
         (self.mods.rows, self.mods.cols, self.mods.stale) = (rows, cols, false);
     }
 
-    // ------------------------------------------------------------ chamados por `mod.rs`
-
-    /// `reloadEmu`: na abertura e ao trocar emulador ou pasta.
+    /// Na abertura e ao trocar emulador ou pasta.
     pub(crate) fn reload_emu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.spawn_in(window, async move |this, cx| {
             reload(&this, cx).await;
@@ -811,7 +805,7 @@ impl View {
         .detach();
     }
 
-    /// `changeDir`: pede a pasta de dados de `kind`.
+    /// Pede a pasta de dados de `kind`.
     pub(crate) fn change_dir(&mut self, kind: Emu, window: &mut Window, cx: &mut Context<Self>) {
         let app = self.app.clone();
         let title = i18n::t(self.lang, i18n::emu_name(kind), K::EdenDirTitle, &[]);
@@ -831,7 +825,7 @@ impl View {
         cx.spawn_in(window, async move |this, cx| fetch_catalog(&this, force, cx).await).detach();
     }
 
-    /// `refreshFw`: situação do Skyline e do ARCropolis. Também roda quando a janela ganha foco.
+    /// Situação do Skyline e do ARCropolis. Também roda quando a janela ganha foco.
     pub(crate) fn refresh_fw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tid = self.mods.selected.clone().filter(|_| !(self.is_smash() && self.emu == Emu::Yuzu));
         let Some(tid) = tid else {
@@ -867,7 +861,7 @@ impl View {
 
     // ------------------------------------------------------------ fluxos
 
-    /// `install`: confirma conteúdo adulto e segue para `stage`.
+    /// Confirma conteúdo adulto e segue para `stage`.
     pub(crate) fn install(
         &mut self,
         entry: ModEntry,
@@ -895,7 +889,7 @@ impl View {
         .detach();
     }
 
-    /// `installLocal`: instala um pacote já baixado.
+    /// Instala um pacote já baixado.
     fn install_local(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tid) = self.mods.selected.clone().filter(|_| !self.busy) else { return };
         let app = self.app.clone();
@@ -907,13 +901,13 @@ impl View {
         .detach();
     }
 
-    /// `commit`: instala as pastas escolhidas de `mods.prepared`. Quem chama já fechou o diálogo.
+    /// Instala as pastas escolhidas de `mods.prepared`. Quem chama já fechou o diálogo.
     pub(crate) fn commit_prepared(&mut self, keys: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(p) = self.mods.prepared.take() else { return };
         cx.spawn_in(window, async move |this, cx| commit(&this, cx, p.token, keys).await).detach();
     }
 
-    /// `cancel`/`cancelSave`: descarta `mods.prepared` no backend e solta `busy`.
+    /// Descarta `mods.prepared` no backend e solta `busy`.
     pub(crate) fn cancel_install(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(p) = self.mods.prepared.take() else { return };
         let app = self.app.clone();
@@ -932,7 +926,7 @@ impl View {
         .detach();
     }
 
-    /// `confirmRemove`, depois da confirmação.
+    /// Não pergunta: a confirmação é de `ask_remove`.
     pub(crate) fn uninstall(&mut self, tid: String, folder: String, window: &mut Window, cx: &mut Context<Self>) {
         let app = self.app.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -961,7 +955,7 @@ impl View {
         .detach();
     }
 
-    /// `installFrameworks`. Também é o botão do diálogo de dependências.
+    /// Também é o botão do diálogo de dependências.
     pub(crate) fn install_frameworks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tid) = self.mods.selected.clone() else { return };
         if !self.start_busy(cx) {
@@ -996,7 +990,7 @@ impl View {
 
     // ------------------------------------------------------------ desenho
 
-    /// `<main>`: lista de jogos, filtros, aviso de frameworks e a lista virtual do detalhe.
+    /// Lista de jogos, filtros, aviso de frameworks e a lista virtual do detalhe.
     pub(crate) fn render_mods(&mut self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.sync_rows(window);
         let pane = div().flex().flex_col().flex_1().min_w_0().min_h_0();
@@ -1726,7 +1720,6 @@ mod window_tests {
                     key: key.into(),
                     name: key.into(),
                     file_count: 1,
-                    destination: Destination::Emulator,
                 };
                 v.mods.contents.insert("1".into(), vec![root("a"), root("b")]);
                 v.mods_changed(cx);

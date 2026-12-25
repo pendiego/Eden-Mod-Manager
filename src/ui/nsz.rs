@@ -1,5 +1,5 @@
 //! Aba NSZ: arquivos de jogo agrupados, compressão, verificação e log.
-//! Dono: área C (passo 6). As funções puras (`kind_of`, `base_key`, nomes e grupos) ficam em `model.rs`.
+//! As funções puras (`kind_of`, `base_key`, nomes e grupos) ficam em `model.rs`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -59,10 +59,8 @@ impl Op {
     }
 }
 
-/// Operação em andamento.
 struct Running {
     path: String,
-    /// Nome limpo do arquivo.
     name: String,
     op: Op,
     stage: &'static str,
@@ -215,7 +213,7 @@ fn file_name(path: &str) -> &str {
 }
 
 impl View {
-    /// `showNsz`: abre a aba, com a busca preenchida quando vem do aviso de jogo compactado (área A).
+    /// Abre a aba, com a busca preenchida quando vem do aviso de jogo compactado.
     pub(crate) fn show_nsz(&mut self, filter: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         self.tab = Tab::Nsz;
         self.error = None;
@@ -252,7 +250,7 @@ impl View {
     // `mod.rs` chama `cx.notify()` uma vez por lote. O resultado da operação chega por outra tarefa:
     // evento que sobrar depois dele não vale mais.
 
-    pub(crate) fn on_nsz_stage(&mut self, stage: &'static str, _cx: &mut Context<Self>) {
+    pub(crate) fn on_nsz_stage(&mut self, stage: &'static str) {
         if let Some(cur) = &mut self.nsz.cur {
             cur.stage = stage;
             if stage == "fallback" {
@@ -261,13 +259,13 @@ impl View {
         }
     }
 
-    pub(crate) fn on_nsz_progress(&mut self, percent: Option<f64>, step: String, _cx: &mut Context<Self>) {
+    pub(crate) fn on_nsz_progress(&mut self, percent: Option<f64>, step: String) {
         if let Some(cur) = &mut self.nsz.cur {
             cur.step = Some((percent, step));
         }
     }
 
-    pub(crate) fn on_nsz_log(&mut self, line: String, _cx: &mut Context<Self>) {
+    pub(crate) fn on_nsz_log(&mut self, line: String) {
         if self.nsz.cur.is_some() {
             self.nsz.log.push_str(&line);
             self.nsz.log.push('\n');
@@ -278,7 +276,7 @@ impl View {
 
     // ------------------------------------------------------------ arquivos
 
-    /// `loadRoms`. Não limpa `error`: também roda no fim de uma operação, que pode ter falhado.
+    /// Não limpa `error`: também roda no fim de uma operação, que pode ter falhado.
     fn load_roms(&mut self, cx: &mut Context<Self>) {
         let app = self.app.clone();
         self.nsz.loading = cx.spawn(async move |this, cx| {
@@ -474,8 +472,7 @@ impl View {
 
     // ------------------------------------------------------------ desenho
 
-    /// `<section class="nsz">`.
-    pub(crate) fn render_nsz(&mut self, p: &Pal, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_nsz(&mut self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         if self.nsz.zoom != self.zoom {
             self.nsz.zoom = self.zoom;
             self.nsz.list.remeasure();
@@ -909,15 +906,15 @@ mod window_tests {
             view.update(cx, |v, cx| {
                 setup(v, cx);
                 v.begin_nsz(Op::Compress, &rom(BASE, 3 << 30), cx);
-                v.on_nsz_log("nsz 5 quebrado".into(), cx);
-                v.on_nsz_stage("fallback", cx);
+                v.on_nsz_log("nsz 5 quebrado".into());
+                v.on_nsz_stage("fallback");
                 assert!(v.nsz.log.is_empty());
-                v.on_nsz_stage("legacy", cx);
+                v.on_nsz_stage("legacy");
                 assert_eq!(v.nsz_stage_text(v.nsz.cur.as_ref().unwrap()), v.t(K::StageLegacy));
-                v.on_nsz_stage("run", cx);
-                v.on_nsz_progress(Some(41.6), "Compress".into(), cx);
+                v.on_nsz_stage("run");
+                v.on_nsz_progress(Some(41.6), "Compress".into());
                 assert_eq!(v.nsz_stage_text(v.nsz.cur.as_ref().unwrap()), "Compress 42%");
-                v.on_nsz_log("linha".into(), cx);
+                v.on_nsz_log("linha".into());
             });
             window.render_frame(cx);
             assert!(window.try_find("nsz-running").is_some() && window.try_find("nsz-log").is_some());
@@ -931,7 +928,7 @@ mod window_tests {
                 assert_eq!(v.nsz.results[BASE].text, "3.0 GB → 1.0 GB · 0:00");
                 assert_eq!(v.nsz.results[out].text, v.nsz.results[BASE].text);
                 assert_eq!(v.notice.as_deref(), Some("Done: Jogo [0100000000010000][v0].nsz"));
-                v.on_nsz_log("atrasada".into(), cx);
+                v.on_nsz_log("atrasada".into());
                 assert_eq!(v.nsz.log, "ok");
 
                 v.begin_nsz(Op::Verify, &rom(BASE, 1), cx);

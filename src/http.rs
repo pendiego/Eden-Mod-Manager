@@ -3,8 +3,8 @@ use futures::AsyncReadExt as _;
 
 use gpui_kit::http_client::{AsyncBody, HttpClient, Request, Response, Url, http::HeaderValue};
 
-/// reqwest client for `img()`: the same client and UA the backend uses, without a cache layer.
-/// The request runs on the crate's tokio runtime because reqwest needs a reactor.
+/// Cliente reqwest para `img()`: o mesmo cliente e UA do backend, sem camada de cache.
+/// O pedido roda no tokio da crate porque o reqwest precisa de um reactor.
 pub struct Http;
 
 impl HttpClient for Http {

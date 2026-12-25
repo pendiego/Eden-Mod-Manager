@@ -1,4 +1,4 @@
-//! Interface: `View` é a única entidade de estado, como era a página Svelte.
+//! Interface: `View` é a única entidade de estado.
 //! Este arquivo tem o que é comum (estado global, trilho, barra superior, avisos, eventos, zoom e
 //! chamadas ao backend). Cada área acrescenta um `impl View` e o próprio estado no seu arquivo.
 
@@ -45,7 +45,6 @@ pub(crate) enum Tab {
     Nsz,
 }
 
-/// Download em andamento (evento `Download`).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Progress {
     pub(crate) received: u64,
@@ -115,14 +114,7 @@ pub(crate) async fn block<T: Send + 'static>(
     rt::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-/// `run` do Svelte: limpa o erro, espera e, se falhar, guarda o erro e devolve `None`.
-///
-/// ```ignore
-/// cx.spawn_in(window, async move |this, cx| {
-///     let Some(games) = run(&this, cx, block(move || app::list_games(app))).await else { return };
-///     this.update_in(cx, |v, window, cx| { /* ... */ cx.notify() }).ok();
-/// }).detach();
-/// ```
+/// Limpa o erro, espera e, se falhar, guarda o erro e devolve `None`.
 pub(crate) async fn run<T>(
     this: &WeakEntity<View>,
     cx: &mut AsyncWindowContext,
@@ -172,9 +164,9 @@ impl View {
         let _events = cx.spawn_in(window, async move |this, cx| {
             let mut events = events.ready_chunks(256);
             while let Some(batch) = events.next().await {
-                let alive = this.update_in(cx, |v, window, cx| {
+                let alive = this.update_in(cx, |v, _, cx| {
                     for e in batch {
-                        v.on_event(e, window, cx);
+                        v.on_event(e, cx);
                     }
                     cx.notify();
                 });
@@ -270,13 +262,13 @@ impl View {
         view
     }
 
-    fn on_event(&mut self, e: Event, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_event(&mut self, e: Event, cx: &mut Context<Self>) {
         match e {
             Event::Download { received, total } => self.progress = Some(Progress { received, total }),
-            Event::GbMore(m) => self.on_gb_more(m, window, cx),
-            Event::NszStage(s) => self.on_nsz_stage(s, cx),
-            Event::NszProgress { percent, step } => self.on_nsz_progress(percent, step, cx),
-            Event::NszLog(line) => self.on_nsz_log(line, cx),
+            Event::GbMore(m) => self.on_gb_more(m, cx),
+            Event::NszStage(s) => self.on_nsz_stage(s),
+            Event::NszProgress { percent, step } => self.on_nsz_progress(percent, step),
+            Event::NszLog(line) => self.on_nsz_log(line),
         }
     }
 
@@ -291,12 +283,10 @@ impl View {
         self.tv(k, &[])
     }
 
-    /// Texto da interface com variáveis.
     pub(crate) fn tv(&self, k: K, vars: &[(&str, &str)]) -> String {
         i18n::t(self.lang, self.emu_name(), k, vars)
     }
 
-    /// Erro atual, já no idioma da interface.
     pub(crate) fn error_text(&self) -> Option<String> {
         self.error.as_deref().map(|e| i18n::tr_err(self.lang, e))
     }
@@ -374,7 +364,7 @@ impl View {
             .when(on, |b| b.bg(p.sel).text_color(p.fg))
     }
 
-    fn render_rail(&self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_rail(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         let no_emu = self.emu_dir.is_none();
         let refresh_tip = self.t(if self.loading_catalog { K::Refreshing } else { K::RefreshCatalog });
         div()
@@ -391,7 +381,7 @@ impl View {
             .py(u(12.))
             .border_r_1()
             .border_color(p.border)
-            .child(div().mb(u(10.)).child(self.render_logo_menu(p, window, cx)))
+            .child(div().mb(u(10.)).child(self.render_logo_menu(p, cx)))
             .child(
                 self.rail_btn("tab-mods", Ico::Mods, self.t(K::TabMods), self.tab == Tab::Mods, p, cx).on_click(
                     cx.listener(|v, _, _, cx| {
@@ -463,7 +453,6 @@ impl View {
             .into_any_element()
     }
 
-    /// Tela de "pasta do emulador não encontrada".
     fn render_no_emu(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex_1()
@@ -608,7 +597,7 @@ impl Render for View {
         } else if self.emu_dir.is_none() {
             self.render_no_emu(&p, cx)
         } else if self.tab == Tab::Nsz {
-            self.render_nsz(&p, window, cx)
+            self.render_nsz(&p, cx)
         } else {
             self.render_mods(&p, window, cx)
         };
@@ -620,7 +609,7 @@ impl Render for View {
             .text_color(p.fg)
             .text_size(u(14.))
             .line_height(relative(1.45))
-            .child(self.render_rail(&p, window, cx))
+            .child(self.render_rail(&p, cx))
             .child(
                 div()
                     .flex()

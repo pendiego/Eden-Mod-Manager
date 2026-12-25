@@ -1,4 +1,4 @@
-//! Paleta clara e escura (blocos `:root` do CSS antigo), tema do kit, fontes e zoom.
+//! Paleta clara e escura, tema do kit, fontes e zoom.
 
 use std::borrow::Cow;
 
@@ -8,7 +8,7 @@ use gpui_kit::{App, BoxShadow, Hsla, Rems, Window, WindowAppearance, WindowBackg
 /// Corpo de texto em pixels com zoom 1; é também o `rem` da janela.
 const BASE: f32 = 14.;
 
-/// Medida em pixels do CSS que acompanha o zoom. Usar em toda medida e fonte.
+/// Medida em pixels que acompanha o zoom. Usar em toda medida e fonte.
 pub(crate) fn u(n: f32) -> Rems {
     rems(n / BASE)
 }
@@ -26,8 +26,6 @@ pub(crate) struct Pal {
     pub(crate) fg_soft: Hsla,
     pub(crate) muted: Hsla,
     pub(crate) panel: Hsla,
-    pub(crate) card: Hsla,
-    pub(crate) card_hover: Hsla,
     pub(crate) input: Hsla,
     pub(crate) border: Hsla,
     pub(crate) border_soft: Hsla,
@@ -76,8 +74,6 @@ pub(crate) fn pal(dark: bool, mica: bool) -> Pal {
             fg_soft: hx(0xd0d0d3),
             muted: hx(0x8e8f96),
             panel: w(0.025),
-            card: w(0.03),
-            card_hover: w(0.05),
             input: w(0.03),
             border: w(0.08),
             border_soft: w(0.05),
@@ -111,8 +107,6 @@ pub(crate) fn pal(dark: bool, mica: bool) -> Pal {
             fg_soft: hx(0x2f333c),
             muted: hx(0x565c69),
             panel: w(0.55),
-            card: w(0.85),
-            card_hover: w(1.),
             input: w(0.9),
             border: k(0.09),
             border_soft: k(0.05),
@@ -140,7 +134,6 @@ pub(crate) fn pal(dark: bool, mica: bool) -> Pal {
 }
 
 impl Pal {
-    /// `--shadow` do CSS.
     pub(crate) fn shadow(&self) -> Vec<BoxShadow> {
         vec![BoxShadow {
             color: if self.dark { rgba(0x050814, 0.45) } else { rgba(0x283c6e, 0.14) },

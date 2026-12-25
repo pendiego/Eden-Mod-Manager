@@ -47,7 +47,6 @@ pub(crate) struct RootInfo {
     pub(crate) key: String,
     pub(crate) name: String,
     pub(crate) file_count: usize,
-    pub(crate) destination: Destination,
 }
 
 pub(crate) struct Prepared {
@@ -545,7 +544,6 @@ fn stage(
             key: r.key.clone(),
             name: r.name.clone(),
             file_count: r.files.len(),
-            destination: r.destination,
         })
         .collect();
     pending.0.lock().insert(token.clone(), PendingInstall { tid, mod_id, version, tmp, roots });
@@ -1761,7 +1759,7 @@ pub(crate) async fn peek_archive(
     let _ = std::fs::remove_dir_all(&tmp);
     let infos: Vec<RootInfo> = r?
         .iter()
-        .map(|r| RootInfo { key: r.key.clone(), name: r.name.clone(), file_count: r.files.len(), destination: r.destination })
+        .map(|r| RootInfo { key: r.key.clone(), name: r.name.clone(), file_count: r.files.len() })
         .collect();
     app.peek.0.lock().insert(mod_id, infos.clone());
     Ok(infos)

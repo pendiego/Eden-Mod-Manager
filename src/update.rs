@@ -121,7 +121,7 @@ async fn find(target: &Target) -> Result<Option<Release>, String> {
     Ok(Some(Release { version, notes: m.notes, asset }))
 }
 
-pub(crate) async fn check_update(_app: AppHandle) -> Result<UpdateInfo, String> {
+pub(crate) async fn check_update() -> Result<UpdateInfo, String> {
     let r = find(&Target::current()).await?;
     Ok(UpdateInfo {
         current: env!("CARGO_PKG_VERSION").into(),

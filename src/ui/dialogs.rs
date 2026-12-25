@@ -1,5 +1,4 @@
 //! Menu do logotipo e diálogos. As seções de Configurações ficam em `settings.rs`.
-//! O backend de atualização é `update.rs`.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -60,8 +59,8 @@ struct Choice {
 pub(crate) struct Modal {
     view: Entity<View>,
     kind: ModalKind,
-    /// Foco inicial: o corpo, como no `<dialog>` antigo. O kit focaria o primeiro botão, e um Enter
-    /// logo depois de abrir trocaria o idioma ou abriria o navegador.
+    /// Foco inicial: o corpo. O kit focaria o primeiro botão, e um Enter logo depois de abrir
+    /// trocaria o idioma ou abriria o navegador.
     focus: FocusHandle,
     _obs: Subscription,
 }
@@ -169,8 +168,6 @@ impl View {
         cx.notify();
     }
 
-    // ------------------------------------------------------------ chamados por outras áreas
-
     /// Primeiro quadro pronto: guia na primeira vez e procura silenciosa por atualização.
     pub(crate) fn start_dialogs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.prefs.guide_seen {
@@ -180,10 +177,9 @@ impl View {
         if cfg!(test) || !(self.prefs.auto_update || update_now()) {
             return;
         }
-        let app = self.app.clone();
         cx.spawn_in(window, async move |this, cx| {
             // sem rede na abertura não é erro para o usuário
-            if let Ok(info) = back(update::check_update(app)).await {
+            if let Ok(info) = back(update::check_update()).await {
                 this.update_in(cx, |v, window, cx| v.startup_update(info, window, cx)).ok();
             }
         })
@@ -202,7 +198,7 @@ impl View {
         }
     }
 
-    /// Pergunta antes de remover (chamado pela lista de instalados); confirmar chama `self.uninstall`.
+    /// Pergunta antes de remover; confirmar chama `self.uninstall`.
     pub(crate) fn ask_remove(&mut self, item: Installed, window: &mut Window, cx: &mut Context<Self>) {
         self.dialogs.removing = Some(item);
         self.open_modal(ModalKind::Remove, window, cx);
@@ -256,9 +252,8 @@ impl View {
 
     /// Procura atualização a pedido: abre `Update` ou avisa que já é a mais recente.
     pub(crate) fn check_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let app = self.app.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let Some(info) = run(&this, cx, back(update::check_update(app))).await else { return };
+            let Some(info) = run(&this, cx, back(update::check_update())).await else { return };
             this.update_in(cx, |v, window, cx| v.show_update(info, window, cx)).ok();
         })
         .detach();
@@ -296,7 +291,7 @@ impl View {
     // ------------------------------------------------------------ menu
 
     /// Botão do logotipo no trilho, com Configurações, Guia e Procurar atualizações.
-    pub(crate) fn render_logo_menu(&self, p: &Pal, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_logo_menu(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         type Run = fn(&mut View, &mut Window, &mut Context<View>);
         let label = self.t(K::Menu);
         let items: [(Ico, SharedString, bool, Run); 3] = [
@@ -862,7 +857,6 @@ mod window_tests {
             key: k.into(),
             name: format!("Folder {k}"),
             file_count: 2,
-            destination: Destination::Emulator,
         };
         v.busy = true;
         v.mods.prepared = Some(Prepared { token: "none".into(), roots: vec![root("a"), root("b")], is_save });

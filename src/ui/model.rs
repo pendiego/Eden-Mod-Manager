@@ -38,7 +38,7 @@ const GIB: u64 = 1 << 30;
 const MIB: u64 = 1 << 20;
 const KIB: u64 = 1 << 10;
 
-/// Tamanho como o Svelte: `1,5 GB` / `4 MB` / `512 KB`.
+/// `1,5 GB` / `4 MB` / `512 KB`.
 pub fn fmt_size(n: u64, lang: Lang) -> String {
     if n >= GIB {
         let tenths = ((n as u128 * 10 + GIB as u128 / 2) / GIB as u128) as u64;
@@ -151,7 +151,7 @@ pub fn github_url(m: &ModEntry) -> String {
 
 // ---------------------------------------------------------------- repositório
 
-/// Filtros da lista de mods do repositório (`+page.svelte:303-330`).
+/// Filtros da lista de mods do repositório.
 #[derive(Clone, Debug, Default)]
 pub struct RepoFilter {
     pub search: String,
@@ -161,7 +161,7 @@ pub struct RepoFilter {
     pub game_version: Option<String>,
 }
 
-/// Mod passa pelos filtros de fonte, versão e busca (`pass` do Svelte).
+/// Mod passa pelos filtros de fonte, versão e busca.
 pub fn pass(m: &ModEntry, f: &RepoFilter, match_only: bool) -> bool {
     if let Some(src) = f.source {
         if m.source != src {
@@ -228,10 +228,6 @@ pub fn search_hits<'a>(
         .collect()
 }
 
-pub fn search_results<'a, 'b>(hits: &'b [&'a ModEntry]) -> &'b [&'a ModEntry] {
-    &hits[..hits.len().min(SEARCH_MAX)]
-}
-
 // ---------------------------------------------------------------- GameBanana
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -244,7 +240,7 @@ pub enum Sort {
     Name,
 }
 
-/// Filtros da lista do GameBanana (`+page.svelte:330-392`).
+/// Filtros da lista do GameBanana.
 #[derive(Clone, Debug)]
 pub struct GbFilter {
     pub search: String,
@@ -357,19 +353,14 @@ fn strip_block(s: &str, tag: &str) -> String {
         out.push_str(&s[i..a]);
         match lower[a..].find(&close).and_then(|b| lower[a + b..].find('>').map(|c| a + b + c + 1)) {
             Some(next) => i = next,
-            None => {
-                i = s.len();
-                break;
-            }
+            None => return out,
         }
     }
-    if i <= s.len() {
-        out.push_str(&s[i..]);
-    }
+    out.push_str(&s[i..]);
     out
 }
 
-/// Descrição do GameBanana vem em HTML de terceiros: só texto, sem markup (`+page.svelte:682-686`).
+/// Descrição do GameBanana vem em HTML de terceiros: só texto, sem markup.
 pub fn plain(html: &str) -> String {
     let mut s = strip_block(&strip_block(html, "script"), "style");
     for tag in [
@@ -478,7 +469,7 @@ pub fn base_key(n: &str) -> String {
 
 static ITEM_TRIM_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\s\-\[\]]+|[\s\]]+$").unwrap());
 
-/// Nome do arquivo sem o nome do jogo no início (`itemName` do Svelte).
+/// Nome do arquivo sem o nome do jogo no início.
 pub fn item_name(file_name: &str, game: &str) -> String {
     let n = clean_name(file_name);
     if n.starts_with(game) {
@@ -559,13 +550,10 @@ where
     groups
 }
 
-// ---------------------------------------------------------------- testes
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::catalog::{ModFile, ModKind};
-    use crate::emu::RomFile;
 
     #[test]
     fn compact_both_languages() {
@@ -662,22 +650,13 @@ mod tests {
         assert_eq!(gs[1].name, "Zelda");
         assert_eq!(gs[1].items.len(), 2);
         assert_eq!(gs[1].size, 30);
-        let picked = [rom_dup(&roms[0])];
+        let picked = [roms[0].clone()];
         let list = rom_list(&picked, &roms);
         assert_eq!(list.len(), 3);
         assert_eq!(list[0].path, "b.nsp");
         let shown = filter_roms(&list, "C.NSP");
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].name, "Alpha.nsp");
-    }
-
-    fn rom_dup(r: &RomFile) -> RomFile {
-        RomFile {
-            path: r.path.clone(),
-            name: r.name.clone(),
-            ext: r.ext.clone(),
-            size: r.size,
-        }
     }
 
     fn gb(id: u64, name: &str, likes: u32, views: u32, featured: bool, nsfw: bool, cat: Option<&str>) -> GbMod {
@@ -879,7 +858,6 @@ mod tests {
         let p = possible(&catalog, "Smash Ultimate", &f);
         let hits = search_hits(&catalog, &av, &p, &f);
         assert_eq!(hits.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["official/e"]);
-        assert_eq!(search_results(&hits).len(), 1);
     }
 
     #[test]

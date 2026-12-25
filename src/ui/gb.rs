@@ -93,7 +93,7 @@ fn mark_cards() {
 }
 
 impl View {
-    /// `loadGb`: busca os mods do jogo aberto; `fresh` ignora o cache.
+    /// Busca os mods do jogo aberto; `fresh` ignora o cache.
     pub(super) fn load_gb(&mut self, fresh: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(game) = self.selected_game() else { return };
         let (tid, name) = (game.tid.clone(), game.name.clone().filter(|n| !n.is_empty()));
@@ -132,7 +132,7 @@ impl View {
     }
 
     /// Evento `GbMore`: a lista de "Todos" até aqui. Só vale para o pedido, o jogo e o modo atuais.
-    pub(crate) fn on_gb_more(&mut self, more: GbMore, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_gb_more(&mut self, more: GbMore, cx: &mut Context<Self>) {
         let current = more.request_id == self.gb.seq
             && self.mods.selected.as_deref() == Some(more.tid.as_str())
             && more.all == self.prefs.gb_all;
@@ -235,7 +235,6 @@ impl View {
 
     // ------------------------------------------------------------ desenho
 
-    /// Linhas do painel do GameBanana.
     pub(super) fn gb_rows(&self, cols: usize, rows: &mut Vec<Row>) {
         let gb = &self.gb;
         rows.extend([Row::GbHead, Row::GbNotice]);

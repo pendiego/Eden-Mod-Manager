@@ -38,13 +38,12 @@ pub(crate) enum Ico {
     Settings,
     Eye,
     Heart,
-    Info,
     Help,
     Update,
     Trash,
 }
 
-/// Traços da constante `ICON` do Svelte, para o que não vem no pacote padrão do kit.
+/// Para os ícones que não vêm no pacote padrão do kit.
 macro_rules! stroke {
     ($d:literal) => {
         LazyLock::new(|| {
@@ -85,7 +84,6 @@ pub(crate) fn icon(i: Ico) -> Icon {
         Ico::Settings => IconName::Settings,
         Ico::Eye => IconName::Eye,
         Ico::Heart => IconName::Heart,
-        Ico::Info => IconName::Info,
     })
 }
 
@@ -96,7 +94,7 @@ pub(crate) fn logo() -> Arc<Image> {
     LOGO.clone()
 }
 
-/// Indicador de espera, em pixels do CSS.
+/// Indicador de espera; `size` acompanha o zoom.
 pub(crate) fn spinner(size: f32, cx: &App) -> Spinner {
     Spinner::new().with_size(Size::Size(px(size * zoom(cx))))
 }
@@ -141,7 +139,7 @@ pub(crate) fn btn(id: impl Into<ElementId>, kind: Kind, p: &Pal, cx: &App) -> Bu
 }
 
 pub(crate) trait BtnExt {
-    /// Desativa com a opacidade do CSS (o kit só trocaria a cor do texto).
+    /// Desativa também com opacidade (o kit só trocaria a cor do texto).
     fn off(self, disabled: bool) -> Self;
 }
 
@@ -306,7 +304,6 @@ pub(crate) fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut Ap
     move |window, cx| Tooltip::new(text.clone()).build(window, cx)
 }
 
-/// Texto secundário pequeno.
 pub(crate) fn small(text: impl Into<SharedString>, color: Hsla) -> Div {
     div().text_size(u(12.)).text_color(color).child(text.into())
 }

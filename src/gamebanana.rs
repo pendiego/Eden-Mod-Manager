@@ -338,7 +338,6 @@ pub(crate) struct GbMore {
     pub(crate) all: bool,
     pub(crate) request_id: u64,
     pub(crate) mods: Vec<GbMod>,
-    pub(crate) complete: bool,
 }
 
 pub(crate) struct GbList {
@@ -475,7 +474,6 @@ pub async fn list_for_request(
                     request_id,
                     all: true,
                     mods: current_mods,
-                    complete: is_last,
                 }));
                 if is_complete {
                     break;
