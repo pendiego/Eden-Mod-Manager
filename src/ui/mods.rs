@@ -198,7 +198,7 @@ fn card_cols(window_width: f32, zoom: f32) -> usize {
 fn source_label(s: Source) -> &'static str {
     match s {
         Source::Official => "",
-        Source::Theboy181 => "theboy181",
+        Source::Theboy181 => "TheBoy181",
         Source::Wiki => "Wiki",
         Source::Ptbr => "PT-BR",
         Source::Gamebanana => "GameBanana",
