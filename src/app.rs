@@ -134,7 +134,6 @@ pub(crate) fn resolve_emu(app: &AppHandle) -> Result<Emu, String> {
     current_emu(app).ok_or_else(|| "Pasta do emulador não configurada".to_string())
 }
 
-/// Bloqueia enquanto lista os processos do sistema.
 pub(crate) fn emu_running(app: &AppHandle) -> Result<bool, String> {
     let emu = resolve_emu(app)?;
     let exe = resolved_exe(&load_settings(app), &emu);

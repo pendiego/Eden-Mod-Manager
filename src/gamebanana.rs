@@ -588,35 +588,26 @@ pub struct LatestFile {
 pub async fn latest_files(ids: &[u64]) -> HashMap<u64, LatestFile> {
     const PROPS: &str = "_idRow,_aFiles";
     const BAD_IDS: &str = "GameBanana respondeu HTTP 400";
-    let mut out = HashMap::new();
+    let mut found = Vec::new();
     for chunk in ids.chunks(PER_PAGE as usize) {
         let rows = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
         let batch: Result<Vec<Files>, String> = get("Mod/Multi", &[("_csvRowIds", rows), ("_csvProperties", PROPS.into())]).await;
         match batch {
-            Ok(list) => {
-                for m in list {
-                    if m.id != 0 {
-                        if let Some((added, url, _)) = select_download(m.files) {
-                            out.insert(m.id, LatestFile { added, url });
-                        }
-                    }
-                }
-            }
+            Ok(list) => found.extend(list),
             // um id apagado derruba o lote inteiro, ora com 400, ora com 200 e um objeto de erro
             Err(e) if e.starts_with(BAD_IDS) || e.starts_with(BAD_BODY) => {
-                for &id in chunk {
+                for id in chunk {
                     let one: Result<Files, String> = get(&format!("Mod/{id}"), &[("_csvProperties", PROPS.into())]).await;
-                    if let Ok(m) = one {
-                        if let Some((added, url, _)) = select_download(m.files) {
-                            out.insert(id, LatestFile { added, url });
-                        }
-                    }
+                    found.extend(one);
                 }
             }
             Err(_) => {}
         }
     }
-    out
+    found
+        .into_iter()
+        .filter_map(|m| select_download(m.files).map(|(added, url, _)| (m.id, LatestFile { added, url })))
+        .collect()
 }
 
 

@@ -520,6 +520,10 @@ pub(crate) async fn prepare_install(
     stage(&app.pending, p, token, r)
 }
 
+fn gamebanana_id(mod_id: &str) -> Option<u64> {
+    mod_id.strip_prefix(catalog::Source::Gamebanana.id_prefix())?.parse().ok()
+}
+
 pub(crate) async fn prepare_update(
     app: AppHandle,
     tid: String,
@@ -532,10 +536,9 @@ pub(crate) async fn prepare_update(
         .find(|i| i.emu == emu.kind && i.tid == tid && i.folder == folder)
         .ok_or("Pasta não foi instalada pelo Eden Mod Manager")?;
     let cached = app.catalog.lock().as_ref().and_then(|c| c.mods.iter().find(|m| m.id == item.mod_id).cloned());
-    let gb_id = item.mod_id.strip_prefix("gamebanana:").and_then(|s| s.parse::<u64>().ok());
     let m = match cached.or_else(|| crate::gamebanana::find_cached_mod(&item.mod_id)) {
         Some(m) => m,
-        None => gb_id
+        None => gamebanana_id(&item.mod_id)
             .map(|id| crate::gamebanana::entry(id, item.name.clone(), Some(tid.clone())))
             .ok_or("Mod não encontrado no catálogo")?,
     };
@@ -575,9 +578,7 @@ pub(crate) fn pick_root(roots: &[RootInfo], installed: Option<&str>) -> Option<S
 
 #[derive(Default)]
 pub(crate) struct UpdateReport {
-    /// Pastas atualizadas.
-    pub(crate) done: Vec<String>,
-    /// O pacote mudou de variantes: só o usuário sabe qual substitui a instalada.
+    pub(crate) updated_folders: Vec<String>,
     pub(crate) needs_choice: usize,
     pub(crate) errors: Vec<String>,
 }
@@ -586,7 +587,7 @@ pub(crate) async fn update_mods(app: AppHandle, tid: String, folders: Vec<String
     let mut report = UpdateReport::default();
     for folder in folders {
         match update_mod(&app, &tid, &folder).await {
-            Ok(true) => report.done.push(folder),
+            Ok(true) => report.updated_folders.push(folder),
             Ok(false) => report.needs_choice += 1,
             Err(e) => report.errors.push(format!("{folder}: {e}")),
         }
@@ -638,12 +639,12 @@ pub(crate) async fn check_mod_updates(app: AppHandle) -> Result<Vec<ModUpdate>, 
     };
     let gb_ids: Vec<u64> = items
         .iter()
-        .filter_map(|i| i.mod_id.strip_prefix("gamebanana:").and_then(|s| s.parse().ok()))
+        .filter_map(|i| gamebanana_id(&i.mod_id))
         .collect();
     let latest = if gb_ids.is_empty() { HashMap::new() } else { crate::gamebanana::latest_files(&gb_ids).await };
     let mut out = Vec::new();
     for i in items {
-        let changed = if let Some(id) = i.mod_id.strip_prefix("gamebanana:").and_then(|s| s.parse::<u64>().ok()) {
+        let changed = if let Some(id) = gamebanana_id(&i.mod_id) {
             latest.get(&id).is_some_and(|f| newer_file(i.revision.as_deref(), i.installed_at, &f.url, f.added))
         } else {
             match (i.revision.as_deref(), catalog_revisions.get(&i.mod_id)) {
@@ -1173,11 +1174,10 @@ pub(crate) fn mod_folder(app: &AppHandle, tid: &str) -> Result<PathBuf, String> 
 
 pub(crate) async fn set_mod_enabled(app: AppHandle, tid: String, folder: String, enabled: bool) -> Result<(), String> {
     crate::app::ensure_closed(&app, "Feche o emulador antes de ativar ou desativar um mod.").await?;
-    switch_mod(app, tid, folder, enabled).await
+    switch_mod_unchecked(app, tid, folder, enabled).await
 }
 
-/// Sem conferir se o emulador está aberto: quem chama já conferiu.
-pub(crate) async fn switch_mod(app: AppHandle, tid: String, folder: String, enabled: bool) -> Result<(), String> {
+pub(crate) async fn switch_mod_unchecked(app: AppHandle, tid: String, folder: String, enabled: bool) -> Result<(), String> {
     crate::emu::check_tid(&tid)?;
     let emu = crate::app::resolve_emu(&app)?;
     let manifest = load_manifest(&app)?;

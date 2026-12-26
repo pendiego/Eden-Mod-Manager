@@ -98,7 +98,7 @@ pub(crate) async fn apply_profile(app: AppHandle, tid: String, name: String) -> 
         .map(|i| (i.item.folder, i.enabled))
         .collect();
     for (folder, enabled) in changes(current, &profile.folders) {
-        crate::install::switch_mod(app.clone(), tid.clone(), folder, enabled).await?;
+        crate::install::switch_mod_unchecked(app.clone(), tid.clone(), folder, enabled).await?;
     }
     Ok(())
 }

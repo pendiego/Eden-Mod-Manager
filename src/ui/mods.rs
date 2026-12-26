@@ -996,19 +996,19 @@ impl View {
             this.update(cx, |v, cx| {
                 let failed = report.errors.len();
                 let parts = [
-                    (report.done.len(), K::UpdatedMods),
+                    (report.updated_folders.len(), K::UpdatedMods),
                     (report.needs_choice, K::UpdatedChoose),
-                    (failed, K::UpdatedFailed),
+                    // uma falha só já aparece inteira no erro
+                    (if failed > 1 { failed } else { 0 }, K::UpdatedFailed),
                 ];
-                let parts = if failed == 1 { &parts[..2] } else { &parts[..] };
                 let text: Vec<String> = parts
-                    .iter()
+                    .into_iter()
                     .filter(|(n, _)| *n > 0)
-                    .map(|(n, k)| v.tv(*k, &[("n", &n.to_string())]))
+                    .map(|(n, k)| v.tv(k, &[("n", &n.to_string())]))
                     .collect();
                 v.notice = (!text.is_empty()).then(|| text.join(" "));
                 v.error = report.errors.into_iter().next();
-                v.mods.updates.retain(|u| u.tid != tid || !report.done.contains(&u.folder));
+                v.mods.updates.retain(|u| u.tid != tid || !report.updated_folders.contains(&u.folder));
                 v.idle();
                 cx.notify();
             })

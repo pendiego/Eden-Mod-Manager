@@ -74,10 +74,9 @@ impl View {
     fn prune_saves(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tid) = self.mods.selected.clone() else { return };
         let old = self.saves.get(saves::KEEP..).unwrap_or_default();
-        // só o que estava na lista quando o usuário confirmou
-        let ids: Vec<String> = old.iter().map(|s| s.id.clone()).collect();
+        let confirmed_ids: Vec<String> = old.iter().map(|s| s.id.clone()).collect();
         let size = model::fmt_size(old.iter().map(|s| s.bytes).sum(), self.lang);
-        let (n, keep) = (ids.len().to_string(), saves::KEEP.to_string());
+        let (n, keep) = (confirmed_ids.len().to_string(), saves::KEEP.to_string());
         let detail = self.tv(K::SavesPruneDetail, &[("old", &n), ("size", &size), ("keep", &keep)]);
         let [title, ok, cancel] = [K::SavesPruneTitle, K::SavesPruneOk, K::Cancel].map(|k| self.t(k));
         let app = self.app.clone();
@@ -86,7 +85,7 @@ impl View {
                 return None;
             }
             this.update_in(cx, |v, window, cx| {
-                v.save_job(saves::delete_backups(app, tid, ids), K::SavesPruned, window, cx);
+                v.save_job(saves::delete_backups(app, tid, confirmed_ids), K::SavesPruned, window, cx);
             })
             .ok()
         })
