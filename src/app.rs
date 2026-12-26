@@ -134,6 +134,19 @@ pub(crate) fn resolve_emu(app: &AppHandle) -> Result<Emu, String> {
     current_emu(app).ok_or_else(|| "Pasta do emulador não configurada".to_string())
 }
 
+pub(crate) fn emu_running(app: &AppHandle) -> Result<bool, String> {
+    let emu = resolve_emu(app)?;
+    let exe = resolved_exe(&load_settings(app), &emu);
+    emu.is_running(exe.as_deref())
+}
+
+/// `Err(msg)` com o emulador aberto: ele regrava a configuração ao sair.
+pub(crate) async fn ensure_closed(app: &AppHandle, msg: &str) -> Result<(), String> {
+    let app = app.clone();
+    let running = crate::rt::spawn_blocking(move || emu_running(&app)).await.map_err(|e| e.to_string())??;
+    if running { Err(msg.into()) } else { Ok(()) }
+}
+
 pub(crate) struct EmuInfo {
     pub(crate) kind: Kind,
     pub(crate) dir: Option<String>,

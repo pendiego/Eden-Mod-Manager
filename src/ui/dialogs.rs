@@ -16,7 +16,7 @@ use gpui_kit::{
 
 use super::theme::{Pal, dim, font, radius, sp, u, zoom};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, btn, check, icon, logo, notice, small, spinner, stat, tag, tip,
+    BtnExt as _, Ico, Kind, Tone, btn, check, icon, logo, notice, radio, small, spinner, stat, tag, tip,
 };
 use super::{Progress, View, back, model, run};
 use crate::emu::Kind as Emu;
@@ -34,6 +34,8 @@ pub(crate) enum ModalKind {
     Dependencies,
     Update,
     Settings,
+    Saves,
+    Profiles,
 }
 
 impl ModalKind {
@@ -42,7 +44,7 @@ impl ModalKind {
             ModalKind::Remove => 440.,
             ModalKind::GbMod => 640.,
             ModalKind::Dependencies | ModalKind::Settings => 680.,
-            ModalKind::Choose | ModalKind::Save | ModalKind::Update => 520.,
+            ModalKind::Choose | ModalKind::Save | ModalKind::Update | ModalKind::Saves | ModalKind::Profiles => 520.,
         }
     }
 }
@@ -79,6 +81,7 @@ pub(crate) struct DialogState {
     open: Vec<(ModalKind, DialogId)>,
     // Os dados abaixo ficam depois de fechar: o diálogo ainda é desenhado durante a animação de saída.
     choices: Vec<Choice>,
+    replacing: bool,
     /// `Remove`: mod à espera de confirmação.
     removing: Option<Installed>,
     /// `GbMod`: mod do popup.
@@ -101,6 +104,7 @@ impl View {
             return;
         }
         if kind == ModalKind::Choose {
+            self.dialogs.replacing = self.mods.prepared.as_ref().is_some_and(|p| p.replaces_installed);
             let roots = self.mods.prepared.iter().flat_map(|p| &p.roots);
             self.dialogs.choices = roots
                 .map(|r| Choice { key: r.key.clone(), name: r.name.clone(), files: r.file_count, on: false })
@@ -343,11 +347,19 @@ impl View {
             ModalKind::Dependencies => self.render_dependencies(&p, window, cx),
             ModalKind::Update => self.render_update(&p, cx),
             ModalKind::Settings => self.render_settings(&p, window, cx),
+            ModalKind::Saves => self.render_saves(&p, window, cx),
+            ModalKind::Profiles => self.render_profiles(&p, window, cx),
         }
     }
 
     fn render_choose(&self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.t(K::ChooseTitle);
+        let single = self.dialogs.replacing;
+        let (title, hint, ok) = if single {
+            (K::ChooseUpdateTitle, K::ChooseUpdateHint, K::UpdateMod)
+        } else {
+            (K::ChooseTitle, K::ChooseHint, K::InstallSelected)
+        };
+        let title = self.t(title);
         let rows = self.dialogs.choices.iter().enumerate().map(|(ix, c)| {
             div()
                 .flex()
@@ -358,21 +370,36 @@ impl View {
                 .bg(p.input)
                 .border_1()
                 .border_color(p.border_soft)
-                .child(
-                    check(("choice", ix), c.name.clone(), c.on).flex_1().min_w_0().py(u(sp::MD)).on_change(cx.listener(
-                        move |v, on: &bool, _, cx| {
+                .child(if single {
+                    radio(("choice", ix), c.name.clone(), c.on)
+                        .flex_1()
+                        .min_w_0()
+                        .py(u(sp::MD))
+                        .on_change(cx.listener(move |v, _: &bool, _, cx| {
+                            for (n, c) in v.dialogs.choices.iter_mut().enumerate() {
+                                c.on = n == ix;
+                            }
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                } else {
+                    check(("choice", ix), c.name.clone(), c.on)
+                        .flex_1()
+                        .min_w_0()
+                        .py(u(sp::MD))
+                        .on_change(cx.listener(move |v, on: &bool, _, cx| {
                             if let Some(c) = v.dialogs.choices.get_mut(ix) {
                                 c.on = *on;
                             }
                             cx.notify();
-                        },
-                    )),
-                )
+                        }))
+                        .into_any_element()
+                })
                 .child(small(self.tv(K::FilesCount, &[("n", &c.files.to_string())]), p.muted).flex_none())
         });
         body(&title, p)
             .child(heading(title))
-            .child(div().text_color(p.muted).child(self.t(K::ChooseHint)))
+            .child(div().text_color(p.muted).child(self.t(hint)))
             .child(
                 scroll("choices", middle_height(0.8, window, cx))
                     .my(u(sp::MD))
@@ -384,7 +411,7 @@ impl View {
                     .child(self.cancel_btn("choose-cancel", ModalKind::Choose, p, cx))
                     .child(
                         btn("choose-ok", Kind::Primary, p, cx)
-                            .label(self.t(K::InstallSelected))
+                            .label(self.t(ok))
                             .off(!self.dialogs.choices.iter().any(|c| c.on))
                             .on_click(cx.listener(|v, _, window, cx| {
                                 let picked = v.dialogs.choices.iter().filter(|c| c.on);
@@ -487,6 +514,15 @@ impl View {
                     ),
             )
             .into_any_element()
+    }
+
+    /// Erro ou aviso dentro do diálogo: o da janela fica atrás dele.
+    pub(super) fn modal_status(&self, p: &Pal) -> Option<Stateful<Div>> {
+        match (self.error_text(), &self.notice) {
+            (Some(e), _) => Some(small(e, p.danger).id("modal-error").role(Role::Alert)),
+            (None, Some(n)) => Some(small(n.clone(), p.muted).id("modal-notice").role(Role::Status)),
+            (None, None) => None,
+        }
     }
 
     /// Botão que só fecha o diálogo.
@@ -783,7 +819,7 @@ mod window_tests {
             file_count: 2,
         };
         v.busy = true;
-        v.mods.prepared = Some(Prepared { token: "none".into(), roots: vec![root("a"), root("b")], is_save });
+        v.mods.prepared = Some(Prepared { token: "none".into(), roots: vec![root("a"), root("b")], is_save, replaces_installed: false });
     }
 
     fn update(version: Option<&str>) -> UpdateInfo {
@@ -840,6 +876,26 @@ mod window_tests {
     }
 
     #[gpui_kit::test]
+    fn choosing_an_update_variant_keeps_a_single_choice(cx: &mut TestAppContext) {
+        let (window, view) = open(cx);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |v, cx| {
+                prepared(v, false);
+                v.mods.prepared.as_mut().unwrap().replaces_installed = true;
+                v.open_modal(ModalKind::Choose, window, cx);
+            });
+            window.render_frame(cx);
+            for (ix, want) in [(0usize, [true, false]), (1, [false, true])] {
+                window.click(("choice", ix), cx);
+                window.render_frame(cx);
+                let on: Vec<_> = view.read(cx).dialogs.choices.iter().map(|c| c.on).collect();
+                assert_eq!(on, want);
+            }
+        })
+        .unwrap();
+    }
+
+    #[gpui_kit::test]
     fn logo_menu_opens_settings_and_escape_closes_them(cx: &mut TestAppContext) {
         let (window, view) = open(cx);
         cx.update_window(window, |_, window, cx| {
@@ -875,12 +931,15 @@ mod window_tests {
             (ModalKind::Dependencies, "deps-close"),
             (ModalKind::Update, "upd-later"),
             (ModalKind::Settings, "set-close"),
+            (ModalKind::Saves, "saves-close"),
+            (ModalKind::Profiles, "profiles-close"),
         ];
         cx.simulate_window_resize(window, gpui_kit::size(px(900.), px(600.)));
         for (kind, button) in kinds {
             cx.update_window(window, |_, window, cx| {
                 view.update(cx, |v, cx| {
                     v.busy = false;
+                    v.fill_library(40);
                     v.dialogs.update =
                         Some(UpdateInfo { notes: Some("line\r\n".repeat(80)), ..update(Some("9.0.0")) });
                     v.open_modal(kind, window, cx);

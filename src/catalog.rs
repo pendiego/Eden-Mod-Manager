@@ -99,6 +99,8 @@ pub struct ModEntry {
     pub group: String,
     #[serde(default)]
     pub source: Source,
+    #[serde(default)]
+    pub revision: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -113,7 +115,7 @@ pub struct Catalog {
     pub schema: u32,
 }
 
-pub const SCHEMA: u32 = 3;
+pub const SCHEMA: u32 = 4;
 
 #[derive(Deserialize)]
 pub struct TreeItem {
@@ -121,6 +123,8 @@ pub struct TreeItem {
     #[serde(rename = "type")]
     pub kind: String,
     pub size: Option<u64>,
+    #[serde(default)]
+    pub sha: String,
 }
 
 #[derive(Deserialize)]
@@ -233,6 +237,11 @@ pub fn display_name(root: &str, fallback: &str) -> String {
     fallback.to_string()
 }
 
+pub(crate) fn content_stamp(path: &str, content: &str) -> u64 {
+    path.bytes().chain([0]).chain(content.bytes())
+        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+}
+
 pub fn version_of(path: &str) -> Option<String> {
     path.split('/')
         .find(|s| VER_RE.is_match(s))
@@ -319,6 +328,7 @@ pub fn build_catalog(tree: &[TreeItem], tree_sha: String, source: Source) -> Cat
                 size: t.size.unwrap_or(0),
                 group: t.path.split('/').next().unwrap().to_string(),
                 source,
+                revision: Some(format!("{:016x}", content_stamp("", &t.sha))),
             });
         } else if let Some((root, dest)) = mod_root(&t.path) {
             if !root.is_empty() {
@@ -327,7 +337,9 @@ pub fn build_catalog(tree: &[TreeItem], tree_sha: String, source: Source) -> Cat
         }
     }
     for (root, files) in groups {
+        let revision = files.iter().fold(0u64, |a, (t, dest)| a.wrapping_add(content_stamp(dest, &t.sha)));
         mods.push(ModEntry {
+            revision: Some(format!("{revision:016x}")),
             name: display_name(&root, "Mod"),
             version: version_of(&root),
             kind: ModKind::Files,
@@ -524,7 +536,7 @@ mod tests {
 
     #[test]
     fn catalog_build() {
-        let b = |p: &str| TreeItem { path: p.into(), kind: "blob".into(), size: Some(10) };
+        let b = |p: &str| TreeItem { path: p.into(), kind: "blob".into(), size: Some(10), sha: "s".into() };
         let tree = vec![
             b("Crystareino (USA)/00040000001C6C00.txt"),
             b("Animal Crossing New Horizons/16.10 Aspect Ratio.zip"),
@@ -542,6 +554,22 @@ mod tests {
         assert_eq!(ch.name, "Cheats");
         assert_eq!(ch.tid.as_deref(), Some("01006FE013472000"));
     }
+
+    #[test]
+    fn catalog_revision_follows_file_content_not_order() {
+        let blob = |p: &str, sha: &str| TreeItem { path: p.into(), kind: "blob".into(), size: Some(10), sha: sha.into() };
+        let zip = |sha: &str| build_catalog(&[blob("G/0100000000000000/M.zip", sha)], "t".into(), Source::Official).mods[0].revision.clone();
+        assert!(zip("a").is_some() && zip("a") != zip("b"));
+        let files = |order: [(&str, &str); 2]| {
+            let items: Vec<_> = order.iter().map(|(p, s)| blob(p, s)).collect();
+            build_catalog(&items, "t".into(), Source::Official).mods.remove(0).revision
+        };
+        let a = [("G/romfs/a.bin", "1"), ("G/romfs/b.bin", "2")];
+        let mut rev = a;
+        rev.reverse();
+        assert_eq!(files(a), files(rev));
+        assert_ne!(files(a), files([("G/romfs/a.bin", "1"), ("G/romfs/b.bin", "3")]));
+    }
 }
 
 #[cfg(test)]
@@ -549,7 +577,7 @@ mod merge_tests {
     use super::*;
 
     fn arc(path: &str) -> TreeItem {
-        TreeItem { path: path.into(), kind: "blob".into(), size: Some(10) }
+        TreeItem { path: path.into(), kind: "blob".into(), size: Some(10), sha: format!("s:{path}") }
     }
 
     #[test]

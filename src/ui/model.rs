@@ -97,6 +97,14 @@ pub fn date(secs: i64, lang: Lang) -> String {
     }
 }
 
+pub fn date_time(secs: i64, lang: Lang) -> String {
+    let Ok(ts) = jiff::Timestamp::from_second(secs) else {
+        return String::new();
+    };
+    let z = ts.to_zoned_datetime(jiff::tz::TimeZone::system());
+    format!("{} {:02}:{:02}:{:02}", date(secs, lang), z.hour(), z.minute(), z.second())
+}
+
 /// `M:SS` para o cronômetro da aba NSZ.
 pub fn fmt_duration(ms: u64) -> String {
     let s = ms / 1000;
@@ -674,6 +682,7 @@ mod tests {
                 size: 0,
                 group: String::new(),
                 source: Source::Gamebanana,
+                revision: None,
             },
             thumb: None,
             likes,
@@ -813,6 +822,7 @@ mod tests {
             size: 0,
             group: group.into(),
             source,
+            revision: None,
         }
     }
 

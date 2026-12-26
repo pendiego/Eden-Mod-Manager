@@ -107,8 +107,15 @@ dict! {
     NoInstalled => "Nenhum mod instalado pelo Eden Mod Manager.", "No mods installed by Eden Mod Manager.";
     AddLocal => "Adicionar mod baixado…", "Add a downloaded mod…";
     ModArchive => "Mod (zip, 7z, rar)", "Mod (zip, 7z, rar)";
-    UpdateAvailable => "Versão {v} disponível no catálogo", "Version {v} available in the catalog";
+    UpdateAvailable => "Arquivo mais recente disponível", "Newer file available";
+    UpdateCount => "{n} mod(s) com arquivo mais recente", "{n} mod(s) with a newer file";
     UpdateMod => "Atualizar", "Update";
+    UpdateAll => "Atualizar todos ({n})", "Update all ({n})";
+    UpdatedMods => "Mods atualizados: {n}.", "Mods updated: {n}.";
+    UpdatedChoose => "Falta escolher a variante: {n}. Use Atualizar em cada mod.", "Variant still to choose: {n}. Use Update on each mod.";
+    UpdatedFailed => "Falhas: {n}.", "Failures: {n}.";
+    ChooseUpdateTitle => "Escolha a variante que substitui a instalada", "Choose the variant that replaces the installed one";
+    ChooseUpdateHint => "O pacote mudou e tem mais de uma opção.", "The package changed and has more than one option.";
     Enable => "Ativar", "Enable";
     Disable => "Desativar", "Disable";
     ToggleHint => "Grava na configuração do emulador. Faça com o emulador fechado: ele sobrescreve a configuração ao sair.", "Written to the emulator config. Do it with the emulator closed: it overwrites its config on exit.";
@@ -225,7 +232,7 @@ dict! {
     ViewGb => "Ver no GameBanana", "View on GameBanana";
     NFiles => "{n} arq.", "{n} files";
     VersionMatch => "Mesma versão do jogo instalado", "Matches your installed game version";
-    InstalledNotice => "Instalado. Ative/desative em {emu} → Configurar jogo → Add-Ons", "Installed. Toggle it in {emu} → Configure game → Add-Ons";
+    InstalledNotice => "Instalado. Para ligar ou desligar, use o painel Instalados com o {emu} fechado.", "Installed. Turn it on or off in the Installed panel with {emu} closed.";
     ChooseTitle => "Escolha o que instalar", "Choose what to install";
     ChooseHint => "Pacotes podem ter opções conflitantes (resoluções, FPS). Marque só o necessário.", "Packages may contain conflicting options (resolutions, FPS). Check only what you need.";
     FilesCount => "({n} arquivos)", "({n} files)";
@@ -236,9 +243,32 @@ dict! {
     SaveConfirmBtn => "Fazer Backup e Instalar Save", "Back Up and Install Save";
     SaveInstalledNotice => "Save instalado com sucesso! Um backup do save anterior foi criado.", "Save installed successfully! A backup of the previous save was created.";
     SaveBadge => "Save", "Save";
+    Saves => "Saves", "Saves";
+    SavesTitle => "Saves de {name}", "{name} saves";
+    SavesHint => "Feche o {emu} antes de fazer backup ou restaurar. Ao restaurar, o save atual vira um novo backup.", "Close {emu} before backing up or restoring. When you restore, the current save becomes a new backup.";
+    SavesNow => "Fazer backup agora", "Back up now";
+    SavesRestore => "Restaurar", "Restore";
+    SavesOpen => "Abrir pasta de saves", "Open save folder";
+    SavesEmpty => "Nenhum backup deste jogo.", "No backups for this game.";
+    SavesBackedUp => "Backup criado.", "Backup created.";
+    SavesRestored => "Save restaurado. Se havia um save, ele virou um novo backup.", "Save restored. If there was a save, it became a new backup.";
+    SavesMany => "{n} backups ocupam {size}. Antigos que você pode apagar: {old}.", "{n} backups use {size}. Old ones you can delete: {old}.";
+    SavesPrune => "Apagar antigos…", "Delete old ones…";
+    SavesPruneTitle => "Apagar backups antigos?", "Delete old backups?";
+    SavesPruneDetail => "Backups que serão apagados permanentemente: {old} ({size}). Os {keep} mais recentes ficam.", "Backups to delete permanently: {old} ({size}). The {keep} most recent stay.";
+    SavesPruneOk => "Apagar", "Delete";
+    SavesPruned => "Backups antigos apagados.", "Old backups deleted.";
+    Profiles => "Perfis de mods", "Mod profiles";
+    ProfileManage => "Perfis…", "Profiles…";
+    ProfileHint => "Um perfil guarda quais mods estão ativos agora. Usar um nome existente substitui o perfil.", "A profile stores which mods are on right now. Using an existing name replaces that profile.";
+    ProfileName => "Nome do perfil (ex.: Online, 60 FPS)", "Profile name (e.g. Online, 60 FPS)";
+    ProfileSave => "Salvar mods ativos", "Save active mods";
+    ProfileCount => "{n} mod(s)", "{n} mod(s)";
+    ProfileEmpty => "Nenhum perfil deste jogo.", "No profiles for this game.";
+    ProfileSaved => "Perfil “{name}” salvo.", "Profile “{name}” saved.";
+    ProfileApplied => "Perfil “{name}” aplicado.", "Profile “{name}” applied.";
     InstallSelected => "Instalar selecionados", "Install selected";
     Emulator => "Emulador", "Emulator";
-    InstalledNoticeRyu => "Instalado. Ative/desative em Ryujinx → botão direito no jogo → Gerenciar mods", "Installed. Toggle it in Ryujinx → right-click the game → Manage Mods";
     NszIntroOther => "NSZ e XCZ são versões comprimidas de NSP e XCI. O {emu} pode não abrir esses formatos: use Descomprimir para voltar a NSP/XCI. Exige prod.keys configurado no {emu}.", "NSZ and XCZ are compressed NSP and XCI files. {emu} may not open them: use Decompress to turn them back into NSP/XCI. Requires prod.keys set up in {emu}.";
     NszIntro => "NSZ e XCZ são versões comprimidas de NSP e XCI: ocupam menos espaço e o {emu} abre do mesmo jeito. Exige prod.keys configurado no {emu}.", "NSZ and XCZ are compressed NSP and XCI files: they take less space and {emu} opens them the same way. Requires prod.keys set up in {emu}.";
     PickFile => "Escolher arquivo…", "Choose file…";
@@ -400,6 +430,25 @@ const ERR_EN: &[(&str, &str)] = &[
     ("Save deste jogo não encontrado no Ryujinx. Inicie o jogo ao menos uma vez no emulador.", "Save data for this game not found in Ryujinx. Start the game at least once in the emulator."),
     ("Pasta do app não encontrada", "App folder not found"),
     ("Falha ao salvar preferências: ", "Failed to save preferences: "),
+    ("O pacote novo tem outro formato. Remova o mod e instale de novo.", "The new package uses a different format. Remove the mod and install it again."),
+    ("Esta variante já está instalada. Remova uma das cópias.", "This variant is already installed. Remove one of the copies."),
+    ("Feche o emulador antes de ativar ou desativar um mod.", "Close the emulator before enabling or disabling a mod."),
+    ("Feche o emulador antes de fazer backup ou restaurar um save.", "Close the emulator before backing up or restoring a save."),
+    ("Feche o emulador antes de trocar de perfil.", "Close the emulator before switching profiles."),
+    ("Falha ao verificar se o emulador está aberto: ", "Failed to check whether the emulator is open: "),
+    ("Nenhum save encontrado para este jogo", "No save found for this game"),
+    ("Backup não encontrado", "Backup not found"),
+    ("Falha ao restaurar save: ", "Failed to restore save: "),
+    ("Falha ao ler pasta de saves: ", "Failed to read save folder: "),
+    ("Falha ao aplicar save: ", "Failed to apply save: "),
+    ("outro programa está usando a pasta do save. Feche-o e tente de novo.", "another program is using the save folder. Close it and try again."),
+    ("o save atual não é uma pasta", "the current save is not a folder"),
+    ("o caminho não é uma pasta", "the path is not a folder"),
+    ("Pasta pai de save inválida", "Invalid save parent folder"),
+    ("Nome de perfil inválido", "Invalid profile name"),
+    ("Perfil não encontrado", "Profile not found"),
+    ("Falha ao ler perfis: ", "Failed to read profiles: "),
+    ("Falha ao salvar perfis: ", "Failed to save profiles: "),
 ];
 
 /// Erros do backend chegam em português; em inglês, troca a primeira ocorrência de cada par conhecido.

@@ -2,7 +2,7 @@
 
 [package]
 name = "eden-mod-manager"
-version = "0.5.0"
+version = "0.5.1"
 description = "Instalador de mods e compressor NSZ para Eden, yuzu e Ryujinx"
 authors = ["pendiego"]
 license = "MIT"
