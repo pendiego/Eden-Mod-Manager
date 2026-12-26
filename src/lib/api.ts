@@ -73,6 +73,7 @@ export type NszResult = { ok: boolean; log: string; output: string | null; outpu
 export type UpdateCheck = { current: string; version: string | null; notes: string | null };
 export type EmuDir = { kind: Emu; dir: string | null };
 export type StorageInfo = { cacheBytes: number; toolsBytes: number };
+export type SaveBackup = { id: string; createdAt: number; bytes: number };
 
 export const norm = (s: string) =>
   s
@@ -128,6 +129,10 @@ export const api = {
   cancelInstall: (token: string) => invoke<void>("cancel_install", { token }),
   uninstall: (tid: string, folder: string) => invoke<void>("uninstall", { tid, folder }),
   openModFolder: (tid: string) => invoke<void>("open_mod_folder", { tid }),
+  listSaveBackups: (tid: string) => invoke<SaveBackup[]>("list_save_backups", { tid }),
+  backupSave: (tid: string) => invoke<void>("backup_save", { tid }),
+  restoreSave: (tid: string, id: string) => invoke<void>("restore_save", { tid, id }),
+  openSaveFolder: (tid: string) => invoke<void>("open_save_folder", { tid }),
   listRoms: () => invoke<RomFile[]>("list_roms"),
   nszRun: (op: NszOp, path: string, deleteSource: boolean) =>
     invoke<NszResult>("nsz_run", { op, path, deleteSource }),

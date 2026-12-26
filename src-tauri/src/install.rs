@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use tauri::{AppHandle, Emitter, State};
 use walkdir::WalkDir;
 
-const TMP_PREFIX: &str = ".eden-mod-manager-tmp-";
+pub(crate) const TMP_PREFIX: &str = ".eden-mod-manager-tmp-";
 const SMASH_TID: &str = "01006A800016E000";
 const MK8D_TID: &str = "0100152000022000";
 const MK8D_RAW_DIRS: [&str; 5] = ["Audio", "Course", "Driver", "Kart", "UI"];
@@ -249,7 +249,7 @@ fn stem(p: &str) -> String {
     f.rsplit_once('.').map(|(s, _)| s).unwrap_or(f).to_string()
 }
 
-fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
+pub(crate) fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
     for entry_res in WalkDir::new(src) {
         let entry = entry_res.map_err(|e| {
@@ -898,7 +898,7 @@ pub fn framework_status(app: AppHandle, tid: String) -> Result<FrameworkStatus, 
 }
 
 /// A raiz configurada pode ser um link/junction; os caminhos do mod abaixo dela não.
-fn checked_path(base: &Path, relative: &str) -> Result<PathBuf, String> {
+pub(crate) fn checked_path(base: &Path, relative: &str) -> Result<PathBuf, String> {
     let rel = Path::new(relative);
     if relative.is_empty() || unsafe_path(rel) || relative.split(['/', '\\']).any(|s| s == "." || s == ".." || s.is_empty()) {
         return Err("Pasta não foi instalada pelo Eden Mod Manager".into());
@@ -975,19 +975,13 @@ fn commit(app: &AppHandle, p: PendingInstall, keys: &[String]) -> Result<Vec<Ins
                     std::fs::copy(src, &to).map_err(|e| format!("Falha ao copiar arquivo de save: {e}"))?;
                 }
 
-                let has_files = game_dir.is_dir()
-                    && WalkDir::new(&game_dir).into_iter().filter_map(Result::ok).any(|e| e.file_type().is_file());
-                if has_files {
-                    let base_name = format!("{}_backup_{}", p.tid.to_ascii_uppercase(), catalog::now_secs());
-                    let unique_name = unique_folder(save_parent, &base_name);
-                    let backup_dir = save_parent.join(&unique_name);
-                    copy_dir_all(&game_dir, &backup_dir)
-                        .map_err(|e| format!("Falha ao criar backup do save: {e}"))?;
+                if let Some(backup_dir) = crate::saves::backup(&game_dir, &p.tid)? {
                     save_backups.push((game_dir.clone(), backup_dir));
                 }
 
                 std::fs::create_dir_all(&game_dir).map_err(|e| e.to_string())?;
                 copy_dir_all(&staging, &game_dir).map_err(|e| format!("Falha ao aplicar save: {e}"))?;
+                let _ = std::fs::remove_dir_all(&staging);
 
                 done.push(Installed {
                     emu: emu.kind, destination: root.destination, tid: p.tid.clone(),
@@ -1071,7 +1065,7 @@ fn commit(app: &AppHandle, p: PendingInstall, keys: &[String]) -> Result<Vec<Ins
 }
 
 /// `base`, ou `base (2)`, `base (3)`… o primeiro que ainda não existe em `dir`.
-fn unique_folder(dir: &Path, base: &str) -> String {
+pub(crate) fn unique_folder(dir: &Path, base: &str) -> String {
     let mut folder = base.to_string();
     let mut n = 2;
     while dir.join(&folder).exists() {
@@ -1849,6 +1843,19 @@ mod tests {
         std::fs::create_dir_all(dir.join("config")).unwrap();
         let save_dir = emu.save_dir(SMASH_TID).unwrap();
         assert_eq!(save_dir, user_save.join(SMASH_TID));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn emu_save_dir_uses_profile_with_backup_when_live_save_is_gone() {
+        let dir = test_dir("emu-save-backup");
+        let emu = crate::emu::Emu { kind: Kind::Eden, dir: dir.clone() };
+        let save_root = dir.join("nand/user/save/0000000000000000");
+        let a = save_root.join("A".repeat(32));
+        let b = save_root.join("B".repeat(32));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(b.join(format!("{SMASH_TID}_backup_1"))).unwrap();
+        assert_eq!(emu.save_dir(SMASH_TID).unwrap(), b.join(SMASH_TID));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

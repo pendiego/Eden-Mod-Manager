@@ -6,6 +6,7 @@ mod install;
 mod nsz;
 mod pack;
 mod prefs;
+mod saves;
 mod update;
 
 use catalog::Catalog;
@@ -372,6 +373,10 @@ pub fn run() {
             set_game_file,
             install::list_conflicts,
             install::uninstall,
+            saves::list_save_backups,
+            saves::backup_save,
+            saves::restore_save,
+            saves::open_save_folder,
             nsz::nsz_run,
             nsz::nsz_can_verify,
             nsz::list_roms,

@@ -184,10 +184,13 @@ impl Emu {
                 }
                 let tid_upper = tid.to_ascii_uppercase();
                 let matching: Vec<_> = entries.iter().filter(|p| p.join(&tid_upper).is_dir()).collect();
+                let backups = with_save_backups(&entries, &tid_upper);
                 if matching.len() == 1 {
                     Ok(matching[0].join(&tid_upper))
-                } else if matching.len() > 1 {
+                } else if matching.len() > 1 || backups.len() > 1 {
                     Err("Múltiplos perfis de usuário encontrados com save deste jogo. Destino ambíguo.".into())
+                } else if let Some(profile) = backups.first() {
+                    Ok(profile.join(&tid_upper))
                 } else if entries.len() == 1 {
                     Ok(entries[0].join(&tid_upper))
                 } else {
@@ -221,8 +224,10 @@ impl Emu {
         };
         #[cfg(windows)]
         {
+            use std::os::windows::process::CommandExt;
             let output = std::process::Command::new("tasklist")
                 .args(["/NH", "/FO", "CSV"])
+                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
                 .output();
             if let Ok(out) = output {
                 let stdout = String::from_utf8_lossy(&out.stdout).to_lowercase();
@@ -257,6 +262,16 @@ pub fn check_tid(tid: &str) -> Result<(), String> {
     } else {
         Err("TID inválido".into())
     }
+}
+
+/// Perfis que guardam backups de save de `tid` (útil quando o save ativo foi apagado no emulador).
+fn with_save_backups(profiles: &[PathBuf], tid_upper: &str) -> Vec<PathBuf> {
+    let prefix = format!("{tid_upper}_backup_");
+    profiles
+        .iter()
+        .filter(|p| std::fs::read_dir(p).is_ok_and(|rd| rd.flatten().any(|e| e.file_name().to_string_lossy().starts_with(&prefix))))
+        .cloned()
+        .collect()
 }
 
 /// Apenas IDs que terminam em 000 são jogos base no Switch (updates terminam em 800 e DLCs em outros sufixos).

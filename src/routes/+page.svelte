@@ -9,7 +9,7 @@
     api, githubUrl, modPath, SOURCE_LABEL, norm,
     type Catalog, type Conflict, type Game, type InstalledView, type ModEntry, type NszOp, type Prepared, type RomFile,
     type Emu, type RootInfo, type Source, type UpdateCheck, type EmuDir, type StorageInfo,
-    type GbMod, type GbMore, type GbDetail, type FrameworkStatus, type ModUpdate,
+    type GbMod, type GbMore, type GbDetail, type FrameworkStatus, type ModUpdate, type SaveBackup,
   } from "$lib/api";
   import { EMU_HINT, EMU_NAME, i18n, locale, setLang, t, trErr, type Lang } from "$lib/i18n.svelte";
 
@@ -41,6 +41,47 @@
   let saveDlg = $state<HTMLDialogElement>();
   let removing = $state<InstalledView | null>(null);
   let removeDlg = $state<HTMLDialogElement>();
+  let savesDlg = $state<HTMLDialogElement>();
+  let saves = $state<SaveBackup[]>([]);
+  let savesBusy = $state(false);
+  async function reloadSaves() {
+    const tid = selected?.tid;
+    if (!tid) return;
+    const r = await run(() => api.listSaveBackups(tid));
+    if (r && selected?.tid === tid) saves = r;
+  }
+  async function openSaves() {
+    if (!selected) return;
+    error = "";
+    notice = "";
+    saves = [];
+    openModal(savesDlg);
+    await reloadSaves();
+  }
+  async function backupSave() {
+    const tid = selected?.tid;
+    if (!tid || savesBusy) return;
+    savesBusy = true;
+    error = "";
+    notice = "";
+    const r = await run(() => api.backupSave(tid));
+    savesBusy = false;
+    if (r === undefined) return;
+    notice = t("savesBackedUp");
+    await reloadSaves();
+  }
+  async function restoreSave(id: string) {
+    const tid = selected?.tid;
+    if (!tid || savesBusy) return;
+    savesBusy = true;
+    error = "";
+    notice = "";
+    const r = await run(() => api.restoreSave(tid, id));
+    savesBusy = false;
+    if (r === undefined) return;
+    notice = t("savesRestored");
+    await reloadSaves();
+  }
   let guide = $state<HTMLDialogElement>();
   let dependencies = $state<HTMLDialogElement>();
   let upd = $state<HTMLDialogElement>();
@@ -174,6 +215,7 @@
     x: "M6 6l12 12 M18 6L6 18",
     alert: "M12 3l9.5 17h-19z M12 10v4 M12 17h.01",
     settings: "M12 15a3 3 0 1 0 0-6a3 3 0 1 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+    save: "M4 4h13l3 3v13H4z M8 4v5h8V4 M8 20v-6h8v6",
     trash: "M3 6h18 M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6 M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2 M10 11v6 M14 11v6",
   };
   const initials = (s: string) =>
@@ -1100,6 +1142,7 @@
                 {/if}
               </div>
               <span class="spacer"></span>
+              <button onclick={openSaves}>{@render icon(ICON.save)}{t("saves")}</button>
               <button class="primary" disabled={busy} onclick={launchGame}>{@render icon(ICON.play)}{t("play")}</button>
             </div>
 
@@ -1297,6 +1340,30 @@
       <div class="actions">
         <button class="ghost" onclick={cancelRemove}>{t("cancel")}</button>
         <button class="danger" onclick={confirmRemove}>{@render icon(ICON.trash)}{t("remove")}</button>
+      </div>
+    {/if}
+  </dialog>
+
+  <dialog bind:this={savesDlg} class="modal saves" aria-labelledby="saves-title" tabindex="-1">
+    {#if selected}
+      <h3 id="saves-title">{t("savesTitle", { name: selected.name ?? selected.tid })}</h3>
+      <p class="muted small">{t("savesHint")}</p>
+      <div class="rootlist">
+        {#each saves as s (s.id)}
+          <div class="dirrow">
+            <span class="path" title={s.id}>{new Date(s.createdAt * 1000).toLocaleString(locale())}</span>
+            <span class="size">{fmtSize(s.bytes)}</span>
+            <button disabled={savesBusy} onclick={() => restoreSave(s.id)}>{t("savesRestore")}</button>
+          </div>
+        {:else}
+          <p class="muted">{t("savesEmpty")}</p>
+        {/each}
+      </div>
+      {#if error}<p class="serr" role="alert">{error}</p>{:else if notice}<p class="muted small" role="status">{notice}</p>{/if}
+      <div class="actions">
+        <button class="ghost" onclick={() => run(() => api.openSaveFolder(selected!.tid))}>{t("savesOpen")}</button>
+        <button disabled={savesBusy} onclick={backupSave}>{t("savesNow")}</button>
+        <button class="primary" onclick={() => savesDlg?.close()}>{t("setClose")}</button>
       </div>
     {/if}
   </dialog>
@@ -1741,6 +1808,10 @@
   .rootlist label .muted { margin-left: auto; font-size: 12px; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
   .guide ol { margin: 14px 0 18px; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  .saves .rootlist { margin: 10px 0 12px; }
+  .saves .dirrow { gap: 8px; }
+  .saves .serr, .saves p.muted { margin: 0 0 8px; }
+  .saves .actions { flex-wrap: wrap; }
   .guide li { counter-increment: step; display: grid; grid-template-columns: 24px 1fr; column-gap: 12px; }
   .guide li::before { content: counter(step); grid-row: span 2; width: 24px; height: 24px; border-radius: 50%; background: var(--badge); color: var(--fg-soft); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
   .guide li > * { grid-column: 2; }
