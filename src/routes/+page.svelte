@@ -591,7 +591,7 @@
   async function refreshInstalled() {
     const tid = selected?.tid;
     void refreshFw();
-    installed = tid ? ((await run(() => api.listInstalled(tid))) ?? []) : [];
+    installed = tid ? await api.listInstalled(tid).catch((e) => { error = trErr(String(e)); return []; }) : [];
     const c = tid && installed.length > 1 ? await api.listConflicts(tid).catch(() => []) : [];
     if (selected?.tid === tid) conflicts = c;
   }
