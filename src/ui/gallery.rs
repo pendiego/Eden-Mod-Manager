@@ -11,10 +11,10 @@ use gpui_kit::{
 use super::theme::{self, Pal, dim, font, radius, sp, u};
 use super::widgets::{
     BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, check, count, empty_state, flag, icon, logo, notice, panel,
-    panel_slice, progress_track, search_box, seg, seg_btn, small, spinner, stat, step_number, tag,
+    panel_slice, progress_track, radio, search_box, seg, seg_btn, small, spinner, stat, step_number, tag, text_box,
 };
 
-const ICONS: [Ico; 17] = [
+const ICONS: [Ico; 18] = [
     Ico::Mods,
     Ico::Nsz,
     Ico::Search,
@@ -32,6 +32,7 @@ const ICONS: [Ico; 17] = [
     Ico::Help,
     Ico::Update,
     Ico::Trash,
+    Ico::Save,
 ];
 
 pub(crate) struct Gallery {
@@ -243,6 +244,7 @@ impl Gallery {
             .items_center()
             .gap(u(sp::XL))
             .child(search_box(&self.search, "Filter…", p).w(u(240.)))
+            .child(text_box(&self.search, "Text", p).w(u(240.)))
             .child(
                 seg("gallery-seg", "Segment", p)
                     .child(seg_btn("gallery-seg-one", "One", true, p, cx))
@@ -250,6 +252,8 @@ impl Gallery {
             )
             .child(check("gallery-check-on", "Checked", true))
             .child(check("gallery-check-off", "Unchecked", false))
+            .child(radio("gallery-radio-on", "Selected", true))
+            .child(radio("gallery-radio-off", "Not selected", false))
     }
 
     fn marks(&self, p: &Pal, cx: &mut Context<Self>) -> Div {

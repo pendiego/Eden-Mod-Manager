@@ -8,6 +8,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::radio::Radio;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Icon, Sizable as _, Size};
@@ -42,6 +43,7 @@ pub(crate) enum Ico {
     Help,
     Update,
     Trash,
+    Save,
 }
 
 /// Para os ícones que não vêm no pacote padrão do kit.
@@ -63,6 +65,7 @@ macro_rules! stroke {
 // `Icon` guarda os bytes num `Arc`: clonar não copia o SVG.
 static HELP: LazyLock<Icon> = stroke!("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M9.6 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1.9-1.1 1.7 M12 17h.01");
 static UPDATE: LazyLock<Icon> = stroke!("M12 4v11 M7 10l5 5 5-5 M5 20h14");
+static SAVE: LazyLock<Icon> = stroke!("M4 4h13l3 3v13H4z M8 4v5h8V4 M8 20v-6h8v6");
 static TRASH: LazyLock<Icon> = stroke!("M3 6h18 M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6 M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2 M10 11v6 M14 11v6");
 
 /// Ícone com a cor do texto. Fora de botão, dar o tamanho com `.size(u(16.))`; dentro, o botão decide.
@@ -71,6 +74,7 @@ pub(crate) fn icon(i: Ico) -> Icon {
         Ico::Help => return HELP.clone(),
         Ico::Update => return UPDATE.clone(),
         Ico::Trash => return TRASH.clone(),
+        Ico::Save => return SAVE.clone(),
         Ico::Mods => IconName::LayoutDashboard,
         Ico::Nsz => IconName::GalleryVerticalEnd,
         Ico::Search => IconName::Search,
@@ -184,8 +188,7 @@ pub(crate) fn seg_btn(id: impl Into<ElementId>, label: impl Into<SharedString>, 
 
 // ---------------------------------------------------------------- campos e selos
 
-/// Campo de busca com lupa e botão de limpar. A largura é de quem chama.
-pub(crate) fn search_box(state: &Entity<InputState>, label: impl Into<SharedString>, p: &Pal) -> Div {
+fn field(p: &Pal) -> Div {
     div()
         .flex()
         .flex_none()
@@ -198,17 +201,26 @@ pub(crate) fn search_box(state: &Entity<InputState>, label: impl Into<SharedStri
         .border_1()
         .border_color(p.border)
         .text_color(p.muted)
-        .child(icon(Ico::Search).size(u(dim::ICON)))
-        .child(
-            div().flex_1().min_w_0().text_color(p.fg).child(
-                Input::new(state)
-                    .appearance(false)
-                    .cleanable(true)
-                    .aria_label(label)
-                    .px(px(0.))
-                    .text_size(u(font::BASE)),
-            ),
-        )
+}
+
+fn field_input(state: &Entity<InputState>, label: impl Into<SharedString>, p: &Pal) -> Div {
+    div().flex_1().min_w_0().text_color(p.fg).child(
+        Input::new(state)
+            .appearance(false)
+            .cleanable(true)
+            .aria_label(label)
+            .px(px(0.))
+            .text_size(u(font::BASE)),
+    )
+}
+
+/// Campo de busca com lupa e botão de limpar. A largura é de quem chama.
+pub(crate) fn search_box(state: &Entity<InputState>, label: impl Into<SharedString>, p: &Pal) -> Div {
+    field(p).child(icon(Ico::Search).size(u(dim::ICON))).child(field_input(state, label, p))
+}
+
+pub(crate) fn text_box(state: &Entity<InputState>, label: impl Into<SharedString>, p: &Pal) -> Div {
+    field(p).child(field_input(state, label, p))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -397,6 +409,11 @@ pub(crate) fn step_number(n: usize, p: &Pal) -> Div {
 
 pub(crate) fn check(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) -> Checkbox {
     Checkbox::new(id).large().label(label.into()).checked(on)
+}
+
+/// Escolha única; quem chama desmarca as demais.
+pub(crate) fn radio(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) -> Radio {
+    Radio::new(id).large().label(label.into()).checked(on)
 }
 
 /// Dica de elemento que não é botão: `.tooltip(tip(texto))` (o elemento precisa de `.id(..)`).

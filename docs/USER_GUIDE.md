@@ -84,7 +84,35 @@ Some games need loaders or other tools that the app does not provide. Check the 
 - Use the enable or disable control to change a mod without removing it.
 - Review conflict notices when two mods contain the same game files.
 
-Close the emulator before you enable, disable or remove mods. Some emulators do not reload mod files while a game is running.
+Close the emulator before you enable or disable a mod: the app refuses while the emulator is open, because the emulator would overwrite the change when it closes. Also close it before you update or remove mods. Some emulators do not reload mod files while a game is running.
+
+### Update mods
+
+The app checks the source of each installed mod when it loads your games. A mod with a newer file shows **Newer file available**, and the game list shows how many mods of each game can be updated.
+
+- Click **Update** to replace the files of one mod. The mod keeps its folder and stays enabled or disabled.
+- Click **Update all** in the Installed panel to update every marked mod of the game. This button appears when two or more mods have a newer file.
+- If the new package has different variants, the app asks which one replaces the installed mod. **Update all** skips these mods and tells you how many are left.
+
+Mods from local archives have no source to check. Mods from the repositories that were installed before this feature existed are not marked until you install them again. GameBanana mods are compared by upload date.
+
+### Mod profiles
+
+A profile stores which mods of a game are on. Click **Profiles…** in the Installed panel, type a name and click **Save active mods**. Click a profile to turn its mods on and all other mods of the game off. An existing name replaces that profile.
+
+Close the emulator before you switch profiles.
+
+## Back up and restore saves
+
+Select a game and click **Saves**.
+
+- **Back up now** copies the current save of the game.
+- **Restore** puts a backup back in place. The current save becomes a new backup first, so you can undo it.
+- **Open save folder** shows the backups. They stay next to the save, in folders named `<title ID>_backup_<time>`.
+
+Close the emulator first. If another program is using the save folder, the app leaves the save as it was and asks you to close that program.
+
+The app never deletes backups on its own. When a game has more than 10, the dialog offers to delete the oldest ones and asks for confirmation.
 
 ## Smash Ultimate dependencies
 

@@ -11,6 +11,8 @@ pub(crate) mod model;
 pub(crate) mod mods;
 pub(crate) mod nsz;
 pub(crate) mod onboarding;
+pub(crate) mod profiles;
+pub(crate) mod saves;
 pub(crate) mod settings;
 pub(crate) mod theme;
 pub(crate) mod widgets;
@@ -95,6 +97,9 @@ pub(crate) struct View {
     pub(crate) onboarding: Option<onboarding::Onboarding>,
     pub(crate) settings: settings::SettingsState,
     pub(crate) nsz: nsz::NszState,
+    pub(crate) profiles: profiles::ProfilesState,
+    /// Backups do save do jogo aberto, do mais novo ao mais antigo.
+    pub(crate) saves: Vec<crate::saves::SaveBackup>,
 
     /// Última gravação de `prefs.json`: a próxima espera por ela, para não gravar fora de ordem.
     saving: Task<()>,
@@ -258,6 +263,8 @@ impl View {
             onboarding: None,
             settings: settings::SettingsState::default(),
             nsz: nsz::NszState::new(lang, window, cx),
+            profiles: profiles::ProfilesState::new(lang, window, cx),
+            saves: Vec::new(),
             prefs,
             saving: Task::ready(()),
             _events,
@@ -341,6 +348,7 @@ impl View {
         gpui_kit::component::set_locale(lang.locale());
         self.mods_lang_changed(window, cx);
         self.nsz_lang_changed(window, cx);
+        self.profiles_lang_changed(window, cx);
         self.save_prefs(cx);
         cx.refresh_windows();
     }

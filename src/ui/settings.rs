@@ -2,7 +2,7 @@
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Role,
+    AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
@@ -228,11 +228,6 @@ impl View {
                 .child(controls)
         });
 
-        let status = match (self.error_text(), &self.notice) {
-            (Some(e), _) => Some(small(e, p.danger).id("set-error").role(Role::Alert)),
-            (None, Some(n)) => Some(small(n.clone(), p.muted).id("set-notice").role(Role::Status)),
-            (None, None) => None,
-        };
         body(&title, p)
             .child(heading(title))
             .child(
@@ -243,7 +238,7 @@ impl View {
             .child(
                 actions()
                     .mt(u(sp::XL))
-                    .child(div().flex_1().min_w_0().children(status))
+                    .child(div().flex_1().min_w_0().children(self.modal_status(p)))
                     .child(self.close_btn("set-close", Kind::Primary, K::SetClose, ModalKind::Settings, p, cx)),
             )
             .into_any_element()

@@ -18,7 +18,7 @@ A native Rust desktop app for Windows, Linux and macOS. No web view, no account.
 
 [Download](#download) · [Highlights](#highlights) · [Quick start](#quick-start) · [Screenshots](#screenshots) · [User guide](docs/USER_GUIDE.md) · [Design system](DESIGN.md)
 
-<img src="docs/screenshots/mods.png" alt="Eden Mod Manager showing installed and repository mods for The Legend of Zelda" width="840">
+<img src="docs/screenshots/mods.png" alt="Eden Mod Manager showing installed mods with updates, mod profiles and repository mods for The Legend of Zelda" width="840">
 
 </div>
 
@@ -26,6 +26,9 @@ A native Rust desktop app for Windows, Linux and macOS. No web view, no account.
 
 - **Every mod source in one list.** Official database, TheBoy181, Switch Mods Wiki Archive, PT-BR translation pack and GameBanana, with search and source switching at the top.
 - **Install and manage without opening a game.** Pick a game, install a mod (choosing a variant when offered), and enable, disable or remove it from the Installed list.
+- **Keep mods current.** Installed mods with a newer file at the source are marked. Update them one by one or all at once.
+- **Mod profiles.** Save which mods are on and switch between sets in one click.
+- **Save backups.** Back up and restore the save of any game. The app never deletes a backup without asking.
 - **GameBanana built in.** Curated or all mods per game, category chips, featured filter, search, sorting and an adult-content filter on by default. Open a mod to read its details and uploads.
 - **Compression tools included (optional).** Compress NSP/XCI to NSZ and decompress NSZ/XCZ. Compressed games show an NSZ badge with a direct shortcut, and game updates found in your game folders are registered automatically.
 - **First-run onboarding.** Finds Eden, yuzu and Ryujinx data folders with their game counts, asks for your language and walks through installing a mod. Reopen it from the logo menu under **Guide**.
@@ -86,6 +89,8 @@ Compress NSP/XCI files and decompress NSZ/XCZ files. Games stored in a compresse
 | <sub><b>Your games</b> · Base games with NSZ shortcuts</sub> | <sub><b>NSZ compressor</b> · Compress NSP/XCI and decompress NSZ/XCZ</sub> |
 | <img src="docs/screenshots/menu.png" alt="Logo menu with settings, guide and updates" width="100%"> | <img src="docs/screenshots/settings.png" alt="Settings window" width="100%"> |
 | <sub><b>App menu</b> · Guide, settings and updates</sub> | <sub><b>Settings</b> · Appearance, language, folders and updates</sub> |
+| <img src="docs/screenshots/saves.png" alt="Save backups of a game with restore buttons" width="100%"> | |
+| <sub><b>Saves</b> · Back up and restore a game's save</sub> | |
 
 ## Build from source
 

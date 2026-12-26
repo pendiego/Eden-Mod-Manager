@@ -20,11 +20,13 @@ The old name survives only for compatibility with installed copies: the bundle `
 | `src/ui/mod.rs` | `View` (single UI state entity), rail, top bar, toasts, event loop, zoom, `back`/`block` helpers |
 | `src/ui/model.rs` | Pure UI functions and their tests: formatting, URLs, repo filters, GameBanana, NSZ groups |
 | `src/ui/theme.rs` | `Pal` light/dark, design tokens (`font`, `sp`, `radius`, `dim`), Mica, fonts, `u()` rems, `apply`, zoom, contrast test |
-| `src/ui/widgets.rs` | `btn`, `seg`, `search_box`, `check`, `badge`, `count`, `tag`, `stat`, `flag`, `panel`, `panel_slice`, `notice`, `progress_track`, `avatar`, `empty_state`, `step_number`, icons, tooltip helpers |
+| `src/ui/widgets.rs` | `btn`, `seg`, `search_box`, `text_box`, `check`, `radio`, `badge`, `count`, `tag`, `stat`, `flag`, `panel`, `panel_slice`, `notice`, `progress_track`, `avatar`, `empty_state`, `step_number`, icons, tooltip helpers |
 | `src/ui/images.rs` | `Thumbs`: bounded thumbnail `ImageCache` (128 entries), cleared on game change |
 | `src/ui/mods.rs` | Mods tab: emulator, catalog, games, virtual detail list, repository, install/enable/remove, Play |
 | `src/ui/gb.rs` | GameBanana view: loading per game, filters, categories, ranking, cards |
-| `src/ui/dialogs.rs` | Logo menu and modals (Choose, Save, Remove, GbMod, Dependencies, Update) |
+| `src/ui/dialogs.rs` | Logo menu and modals (Choose, Save, Remove, GbMod, Dependencies, Update), shared dialog pieces |
+| `src/ui/saves.rs` | Save backups dialog |
+| `src/ui/profiles.rs` | Mod profiles: bar in the Installed panel and dialog |
 | `src/ui/onboarding.rs` | First-run wizard (Welcome, Emulator, Ready); reopened by "Guide" in the logo menu. Scans all three emulators read-only (`app::count_games`) |
 | `src/ui/gallery.rs` | Dev-only component gallery behind `--features gallery`, opened as a second window "Design system" |
 | `src/ui/settings.rs` | Settings modal sections |
@@ -34,7 +36,9 @@ The old name survives only for compatibility with installed copies: the bundle `
 | `src/catalog.rs` | Mod catalogs (official, TheBoy181, Wiki), cache, covers. Defines `UA` and `HTTP`/`HTTP_JSON` |
 | `src/pack.rs` | PT-BR translation pack: one release `.zip` read by HTTP Range (list from the central directory, extract only one TID). GitHub's CDN rejects suffix ranges (`bytes=-N`) with 501 |
 | `src/gamebanana.rs` | GameBanana API v11, fetched per game when opened; index pages, request cap, 429 retry, 10 minute cache; mods enter the backend `Catalog` in memory |
-| `src/install.rs` | `download` (emits `Event::Download`), install/uninstall, pending install state, manifest, archive peek |
+| `src/install.rs` | `download` (emits `Event::Download`), install/uninstall, pending install state, manifest, archive peek, mod updates (`check_mod_updates`, `prepare_update`, `update_mods`) |
+| `src/saves.rs` | Save backups next to the save (`<TID>_backup_<secs>`): copy to a temporary folder, then rename. `KEEP` only triggers the offer to delete old ones |
+| `src/profiles.rs` | Mod profiles per emulator and game in `profiles.json` |
 | `src/addons.rs` | Enabled/disabled state written to emulator configs, conflicting files between mods |
 | `src/nsz.rs` | NSZ tool download and runs (`Event::Nsz*`) |
 | `src/update.rs` | `PUBKEY`/`ENDPOINT`, check, download, minisign `verify`, per-install replace; ignored `verify_release_file` test |

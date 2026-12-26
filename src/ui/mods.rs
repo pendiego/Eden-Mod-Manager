@@ -35,7 +35,8 @@ use crate::app;
 use crate::catalog::{ModEntry, ModKind, Source};
 use crate::emu::{Game, Kind as Emu};
 use crate::i18n::{self, K, Lang};
-use crate::install::{self, Destination, FrameworkStatus, InstalledView, Prepared, RootInfo};
+use crate::install::{self, Destination, FrameworkStatus, InstalledView, ModUpdate, Prepared, RootInfo};
+use crate::profiles;
 
 const SMASH_TID: &str = "01006A800016E000";
 /// Pacotes maiores não são lidos só para mostrar as pastas.
@@ -72,7 +73,7 @@ pub(crate) enum Row {
     /// `Some(registrado)` quando há pacote de update.
     Head { update: Option<bool> },
     NszAlert,
-    Installed { items: usize, conflicts: usize },
+    Installed { items: usize, conflicts: usize, updates: usize, profiles: Option<Vec<(String, bool)>> },
     SectionHead(Section),
     Mod { section: Section, ix: usize, subs: usize, last: bool },
     Empty(Section),
@@ -116,8 +117,8 @@ pub(crate) struct ModsState {
     available: Vec<usize>,
     possible: Vec<usize>,
     hits: Vec<usize>,
-    /// Para cada instalado, o mod do catálogo com outra versão.
-    updates: Vec<Option<usize>>,
+    updates: Vec<ModUpdate>,
+    updates_seq: u64,
     rows: Vec<Row>,
     /// As linhas precisam ser refeitas no próximo desenho.
     pub(super) stale: bool,
@@ -170,6 +171,7 @@ impl ModsState {
             possible: Vec::new(),
             hits: Vec::new(),
             updates: Vec::new(),
+            updates_seq: 0,
             rows: Vec::new(),
             stale: true,
             cols: 0,
@@ -224,7 +226,7 @@ fn strong_text(title: &str, text: &str) -> StyledText {
 }
 
 /// Faixa de aviso com botões, que descem para outra linha quando falta largura.
-fn action_notice(tone: Tone, text: impl IntoElement, buttons: impl IntoIterator<Item = Button>, p: &Pal) -> Div {
+pub(super) fn action_notice(tone: Tone, text: impl IntoElement, buttons: impl IntoIterator<Item = Button>, p: &Pal) -> Div {
     let body = div()
         .flex()
         .flex_wrap()
@@ -287,6 +289,9 @@ async fn reload(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<
             v.mods.installed.clear();
             v.mods.conflicts.clear();
             v.mods.fw = None;
+            v.mods.updates.clear();
+            v.mods.updates_seq += 1;
+            v.profiles.list.clear();
             if v.emu_dir.is_none() {
                 v.mods.games.clear();
             }
@@ -373,26 +378,30 @@ async fn load_covers(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Op
     }
 }
 
-/// Instalados e conflitos do jogo aberto.
-async fn reload_installed(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<()> {
+pub(super) async fn reload_installed(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<()> {
     let (app, tid) = this
         .update_in(cx, |v, window, cx| {
             v.refresh_fw(window, cx);
             Some((v.app.clone(), v.mods.selected.clone()?))
         })
         .ok()??;
-    let installed = {
+    let (installed, profiles) = {
         let (app, tid) = (app.clone(), tid.clone());
-        run(this, cx, block(move || install::list_installed(app, tid))).await.unwrap_or_default()
+        block(move || Ok((install::list_installed(app.clone(), tid.clone()), profiles::list_profiles(app, tid)))).await.ok()?
     };
-    let several = installed.len() > 1;
+    let several = installed.as_ref().is_ok_and(|i| i.len() > 1);
     // resposta de um jogo que já não é o aberto não vale
     let current = this
         .update(cx, |v, cx| {
             if v.mods.selected.as_deref() != Some(tid.as_str()) {
                 return false;
             }
-            v.mods.installed = installed;
+            // sem `run`: ele apagaria o erro da operação que pediu a recarga
+            if let Some(e) = installed.as_ref().err().or(profiles.as_ref().err()) {
+                v.error = Some(e.clone());
+            }
+            v.mods.installed = installed.unwrap_or_default();
+            v.profiles.list = profiles.unwrap_or_default();
             if !several {
                 v.mods.conflicts.clear();
             }
@@ -411,6 +420,24 @@ async fn reload_installed(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) 
         .ok()?;
     }
     Some(())
+}
+
+async fn load_updates(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<()> {
+    let (app, seq) = this
+        .update(cx, |v, _| {
+            v.mods.updates_seq += 1;
+            (v.app.clone(), v.mods.updates_seq)
+        })
+        .ok()?;
+    let updates = back(install::check_mod_updates(app)).await.unwrap_or_default();
+    this.update(cx, |v, cx| {
+        if v.mods.updates_seq == seq {
+            v.mods.updates = updates;
+            v.mods.stale = true;
+            cx.notify();
+        }
+    })
+    .ok()
 }
 
 /// Lê as pastas dos pacotes do jogo, menores primeiro, três por vez; para ao trocar de jogo.
@@ -481,13 +508,9 @@ async fn stage(
                 v.busy = false;
                 return None;
             };
-            if !p.is_save {
-                if let Some(key) = only {
-                    return Some((p.token, key));
-                }
-                if let [root] = p.roots.as_slice() {
-                    return Some((p.token, root.key.clone()));
-                }
+            let key = if p.is_save { None } else { install::pick_root(&p.roots, only.as_deref()) };
+            if let Some(key) = key {
+                return Some((p.token, key));
             }
             let kind = if p.is_save { ModalKind::Save } else { ModalKind::Choose };
             v.mods.prepared = Some(p);
@@ -509,10 +532,9 @@ async fn commit(
     this.update(cx, |v, cx| {
         match done {
             Some(items) => {
+                v.mods.updates.retain(|u| !items.iter().any(|i| i.tid == u.tid && i.folder == u.folder));
                 let key = if items.iter().any(|i| i.destination == Destination::Save) {
                     K::SaveInstalledNotice
-                } else if v.emu == Emu::Ryujinx {
-                    K::InstalledNoticeRyu
                 } else {
                     K::InstalledNotice
                 };
@@ -524,7 +546,8 @@ async fn commit(
         cx.notify();
     })
     .ok()?;
-    reload_installed(this, cx).await
+    reload_installed(this, cx).await?;
+    load_updates(this, cx).await
 }
 
 /// Pede o executável ou o arquivo do jogo só quando o app não os acha (ficam salvos).
@@ -606,7 +629,7 @@ impl View {
     // ------------------------------------------------------------ estado
 
     /// Fim de uma operação: solta `busy` e o que só vale durante ela.
-    fn idle(&mut self) {
+    pub(super) fn idle(&mut self) {
         self.busy = false;
         self.progress = None;
         self.mods.installing_id = None;
@@ -637,7 +660,7 @@ impl View {
 
     /// Refaz as seções do repositório depois que jogo, catálogo, instalados ou filtros mudam.
     fn mods_changed(&mut self, cx: &mut Context<Self>) {
-        let (mut available, mut possible, mut hits, mut updates) = (vec![], vec![], vec![], vec![]);
+        let (mut available, mut possible, mut hits) = (vec![], vec![], vec![]);
         if let (Some(catalog), Some(game)) = (self.catalog.as_deref(), self.selected_game()) {
             let f = RepoFilter {
                 search: self.gb.filter.search.clone(),
@@ -650,19 +673,9 @@ impl View {
             let h = model::search_hits(catalog, &a, &p, &f);
             let ix = |v: Vec<&ModEntry>| v.into_iter().filter_map(|m| catalog.mods.element_offset(m)).collect();
             (available, possible, hits) = (ix(a), ix(p), ix(h));
-            updates = self
-                .mods
-                .installed
-                .iter()
-                .map(|i| {
-                    let at = catalog.mods.iter().position(|m| m.id == i.item.mod_id)?;
-                    let versions = catalog.mods[at].version.as_ref().zip(i.item.version.as_ref());
-                    versions.is_some_and(|(new, old)| new != old).then_some(at)
-                })
-                .collect();
         }
         let m = &mut self.mods;
-        (m.available, m.possible, m.hits, m.updates) = (available, possible, hits, updates);
+        (m.available, m.possible, m.hits) = (available, possible, hits);
         m.stale = true;
         cx.notify();
     }
@@ -688,6 +701,7 @@ impl View {
         }
         self.games_changed(cx);
         self.mods_changed(cx);
+        cx.spawn_in(window, async move |this, cx| load_updates(&this, cx).await).detach();
         cx.spawn_in(window, async move |this, cx| load_covers(&this, cx).await).detach();
     }
 
@@ -726,7 +740,12 @@ impl View {
         if game.is_compressed {
             rows.push(Row::NszAlert);
         }
-        rows.push(Row::Installed { items: m.installed.len(), conflicts: m.conflicts.len() });
+        rows.push(Row::Installed {
+            items: m.installed.len(),
+            conflicts: m.conflicts.len(),
+            updates: self.outdated().len(),
+            profiles: self.profile_bar(),
+        });
         if m.pane == Pane::Gb {
             self.gb_rows(cols, &mut rows);
             return rows;
@@ -752,6 +771,15 @@ impl View {
             }
         }
         rows
+    }
+
+    fn has_update(&self, folder: &str) -> bool {
+        self.mods.updates.iter().any(|u| Some(&u.tid) == self.mods.selected.as_ref() && u.folder == folder)
+    }
+
+    fn outdated(&self) -> Vec<String> {
+        let folders = self.mods.installed.iter().map(|i| &i.item.folder);
+        folders.filter(|f| self.has_update(f)).cloned().collect()
     }
 
     fn section(&self, s: Section) -> &[usize] {
@@ -936,10 +964,57 @@ impl View {
 
     /// Não pergunta: a confirmação é de `ask_remove`.
     pub(crate) fn uninstall(&mut self, tid: String, folder: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        self.busy = true;
+        cx.notify();
         let app = self.app.clone();
         cx.spawn_in(window, async move |this, cx| {
             run(&this, cx, block(move || install::uninstall(app, tid, folder))).await;
-            reload_installed(&this, cx).await
+            this.update(cx, |v, _| v.idle()).ok()?;
+            reload_installed(&this, cx).await?;
+            load_updates(&this, cx).await
+        })
+        .detach();
+    }
+
+    fn update_mod(&mut self, folder: String, root_key: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tid) = self.mods.selected.clone() else { return };
+        let job = install::prepare_update(self.app.clone(), tid, folder);
+        cx.spawn_in(window, async move |this, cx| stage(&this, cx, job, Some(root_key)).await).detach();
+    }
+
+    fn update_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(tid), folders) = (self.mods.selected.clone(), self.outdated()) else { return };
+        if !self.start_busy(cx) {
+            return;
+        }
+        let job = install::update_mods(self.app.clone(), tid.clone(), folders);
+        cx.spawn_in(window, async move |this, cx| {
+            let report = run(&this, cx, back(async move { Ok(job.await) })).await?;
+            this.update(cx, |v, cx| {
+                let failed = report.errors.len();
+                let parts = [
+                    (report.updated_folders.len(), K::UpdatedMods),
+                    (report.needs_choice, K::UpdatedChoose),
+                    // uma falha só já aparece inteira no erro
+                    (if failed > 1 { failed } else { 0 }, K::UpdatedFailed),
+                ];
+                let text: Vec<String> = parts
+                    .into_iter()
+                    .filter(|(n, _)| *n > 0)
+                    .map(|(n, k)| v.tv(k, &[("n", &n.to_string())]))
+                    .collect();
+                v.notice = (!text.is_empty()).then(|| text.join(" "));
+                v.error = report.errors.into_iter().next();
+                v.mods.updates.retain(|u| u.tid != tid || !report.updated_folders.contains(&u.folder));
+                v.idle();
+                cx.notify();
+            })
+            .ok()?;
+            reload_installed(&this, cx).await?;
+            load_updates(&this, cx).await
         })
         .detach();
     }
@@ -1027,6 +1102,7 @@ impl View {
         let on = self.mods.selected.as_deref() == Some(g.tid.as_str());
         let name: SharedString = g.name.as_ref().unwrap_or(&g.tid).clone().into();
         let (hover, focus, tid) = (if on { p.sel } else { p.ghost }, p.focus, g.tid.clone());
+        let updates = self.mods.updates.iter().filter(|u| u.tid == g.tid).count();
         div()
             .pb(px(1.))
             .child(
@@ -1082,7 +1158,12 @@ impl View {
                                                 .tooltip(tip(self.t(K::NszCompressedTitle))),
                                         )
                                     })
-                                    .children(g.version.clone().map(|v| badge(v, Tone::Plain, p))),
+                                    .children(g.version.clone().map(|v| badge(v, Tone::Plain, p)))
+                                    .when(updates > 0, |d| {
+                                        let n = updates.to_string();
+                                        let hint = self.tv(K::UpdateCount, &[("n", &n)]);
+                                        d.child(badge(n, Tone::Warn, p).id("updates").tooltip(tip(hint)))
+                                    }),
                             ),
                     ),
             )
@@ -1385,6 +1466,12 @@ impl View {
                         .children(update),
                 )
                 .child(
+                    btn("saves", Kind::Default, p, cx)
+                        .icon(icon(Ico::Save))
+                        .label(self.t(K::Saves))
+                        .on_click(cx.listener(|v, _, window, cx| v.open_saves(window, cx))),
+                )
+                .child(
                     btn("play", Kind::Primary, p, cx)
                         .icon(icon(Ico::Play))
                         .label(self.t(K::Play))
@@ -1412,10 +1499,19 @@ impl View {
     fn render_installed(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let (items, conflicts) = (&self.mods.installed, &self.mods.conflicts);
         let total = items.len() + conflicts.len();
+        let outdated = self.outdated().len();
         let head = panel_head(p)
             .child(self.t(K::Installed))
             .child(count(items.len().to_string(), p))
             .child(div().flex_1())
+            .when(outdated > 1, |d| {
+                d.child(
+                    btn("update-all", Kind::Default, p, cx)
+                        .label(self.tv(K::UpdateAll, &[("n", &outdated.to_string())]))
+                        .off(self.busy)
+                        .on_click(cx.listener(|v, _, window, cx| v.update_all(window, cx))),
+                )
+            })
             .child(
                 self.icon_btn("add-local", Ico::Plus, K::AddLocal, p, cx)
                     .off(self.busy)
@@ -1427,6 +1523,7 @@ impl View {
             );
         panel_slice(true, true, p)
             .child(head)
+            .children(self.profile_bar().map(|profiles| self.render_profile_bar(profiles, p, cx)))
             .when(items.is_empty(), |d| d.child(panel_text(self.t(K::NoInstalled), p)))
             .children(items.iter().enumerate().map(|(n, i)| self.render_installed_row(n, i, n + 1 == total, p, cx)))
             .children(conflicts.iter().enumerate().map(|(n, c)| {
@@ -1443,8 +1540,6 @@ impl View {
     }
 
     fn render_installed_row(&self, n: usize, i: &InstalledView, last: bool, p: &Pal, cx: &Context<Self>) -> Stateful<Div> {
-        let catalog = self.catalog.as_ref();
-        let newer = self.mods.updates.get(n).copied().flatten().zip(catalog);
         let (toggle, remove) = (i.item.folder.clone(), i.item.clone());
         row_box(last, p)
             .id(("installed", n))
@@ -1456,20 +1551,11 @@ impl View {
                     .child(name_line("folder", i.item.folder.clone()))
                     .child(sub_line("mod-id", i.item.mod_id.clone(), p)),
             )
-            .when_some(newer, |d, (at, catalog)| {
-                let new = catalog.mods[at].version.as_deref().unwrap_or("");
-                let old = i.item.version.as_deref().unwrap_or("");
-                let (catalog, key) = (catalog.clone(), i.item.root_key.clone());
-                d.child(
-                    badge(format!("{old} → {new}"), Tone::Plain, p)
-                        .id("newer")
-                        .tooltip(tip(self.tv(K::UpdateAvailable, &[("v", new)]))),
-                )
-                .child(
+            .when(self.has_update(&i.item.folder), |d| {
+                let (folder, key) = (i.item.folder.clone(), i.item.root_key.clone());
+                d.child(badge(self.t(K::UpdateAvailable), Tone::Warn, p).flex_none()).child(
                     btn("update", Kind::Default, p, cx).label(self.t(K::UpdateMod)).off(self.busy).on_click(
-                        cx.listener(move |v, _, window, cx| {
-                            v.install(catalog.mods[at].clone(), false, Some(key.clone()), window, cx);
-                        }),
+                        cx.listener(move |v, _, window, cx| v.update_mod(folder.clone(), key.clone(), window, cx)),
                     ),
                 )
             })
@@ -1485,6 +1571,7 @@ impl View {
             .child(
                 btn("remove", Kind::Danger, p, cx)
                     .label(self.t(K::Remove))
+                    .off(self.busy)
                     .on_click(cx.listener(move |v, _, window, cx| v.ask_remove(remove.clone(), window, cx))),
             )
     }
@@ -1565,8 +1652,12 @@ impl View {
 mod tests {
     use super::*;
 
+    fn installed(items: usize) -> Row {
+        Row::Installed { items, conflicts: 0, updates: 0, profiles: None }
+    }
+
     fn cards(n: usize, more: bool) -> Vec<Row> {
-        let mut rows = vec![Row::Head { update: None }, Row::Installed { items: 0, conflicts: 0 }, Row::GbHead];
+        let mut rows = vec![Row::Head { update: None }, installed(0), Row::GbHead];
         rows.extend((0..n).map(|row| Row::GbCards { row, cols: 4 }));
         rows.push(Row::GbMore(more));
         rows
@@ -1580,11 +1671,11 @@ mod tests {
         assert_eq!(row_splice(&cards(3, true), &cards(5, false)), Some((6..7, 3)));
         assert_eq!(row_splice(&cards(5, true), &cards(3, true)), Some((6..8, 0)));
         // instalar um mod só troca a linha dos instalados
-        let mut installed = cards(3, true);
-        installed[1] = Row::Installed { items: 1, conflicts: 0 };
-        assert_eq!(row_splice(&cards(3, true), &installed), Some((1..2, 1)));
-        assert_eq!(row_splice(&[], &installed), Some((0..0, 7)));
-        assert_eq!(row_splice(&installed, &[]), Some((0..7, 0)));
+        let mut one = cards(3, true);
+        one[1] = installed(1);
+        assert_eq!(row_splice(&cards(3, true), &one), Some((1..2, 1)));
+        assert_eq!(row_splice(&[], &one), Some((0..0, 7)));
+        assert_eq!(row_splice(&one, &[]), Some((0..7, 0)));
         // linhas repetidas não podem contar nas duas pontas
         let same = |n| vec![Row::NszAlert; n];
         assert_eq!(row_splice(&same(2), &same(3)), Some((2..2, 1)));
@@ -1636,6 +1727,7 @@ mod window_tests {
             size: 2 << 20,
             group: String::new(),
             source,
+            revision: None,
         }
     }
 
@@ -1678,6 +1770,78 @@ mod window_tests {
         v.games_changed(cx);
         v.mods_changed(cx);
         v.gb_changed(cx);
+    }
+
+    impl View {
+        pub(crate) fn fill_library(&mut self, n: usize) {
+            self.mods.installed = (0..n)
+                .map(|i| InstalledView {
+                    enabled: i % 2 == 0,
+                    item: install::Installed {
+                        emu: Emu::Eden,
+                        destination: Destination::Emulator,
+                        tid: SMASH_TID.into(),
+                        folder: format!("Mod {i}"),
+                        mod_id: format!("gamebanana:{i}"),
+                        root_key: String::new(),
+                        name: format!("Mod {i}"),
+                        version: None,
+                        installed_at: 0,
+                        revision: None,
+                    },
+                })
+                .collect();
+            self.profiles.list = (0..n)
+                .map(|i| profiles::Profile {
+                    emu: Emu::Eden,
+                    tid: SMASH_TID.into(),
+                    name: format!("Profile with a long name {i}"),
+                    folders: vec![format!("Mod {i}")],
+                })
+                .collect();
+            self.saves = (0..n as u64)
+                .map(|i| crate::saves::SaveBackup { id: i.to_string(), created_at: i, bytes: 1 << 20 })
+                .collect();
+            self.error = Some("Falha ao restaurar save: ".repeat(8));
+        }
+    }
+
+    #[gpui_kit::test]
+    fn updates_and_profiles_show_only_what_applies(cx: &mut TestAppContext) {
+        let prefs = UiPrefs { lang: Some(Lang::En), guide_seen: true, auto_update: false, ..Default::default() };
+        let (window, view) = testing::open(prefs, cx);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, seed);
+            let update = |i: usize, tid: &str| ModUpdate { tid: tid.into(), folder: format!("Mod {i}") };
+            view.update(cx, |v, cx| {
+                v.fill_library(3);
+                v.error = None;
+                v.mods.updates = vec![update(1, SMASH_TID), update(2, "0100000000000001")];
+                v.mods_changed(cx);
+            });
+            window.render_frame(cx);
+            assert_eq!(view.read(cx).outdated(), ["Mod 1"]);
+            assert!(window.try_find("update-all").is_none());
+
+            view.update(cx, |v, cx| {
+                v.mods.updates.push(update(0, SMASH_TID));
+                v.mods_changed(cx);
+            });
+            window.render_frame(cx);
+            assert!(window.try_find("update-all").is_some());
+            let bar = view.read(cx).profile_bar().unwrap();
+            assert_eq!(bar.iter().map(|(_, on)| *on).collect::<Vec<_>>(), [false; 3]);
+
+            view.update(cx, |v, _| {
+                v.mods.installed[2].enabled = false;
+                assert!(v.profile_bar().unwrap()[0].1);
+                for i in &mut v.mods.installed {
+                    i.item.destination = Destination::Save;
+                }
+                assert!(v.profile_bar().is_none());
+            });
+        })
+        .unwrap();
     }
 
     #[gpui_kit::test]
