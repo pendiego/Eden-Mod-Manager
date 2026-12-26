@@ -17,20 +17,44 @@ pub(crate) fn backup_prefix(tid: &str) -> String {
     format!("{}_backup_", tid.to_ascii_uppercase())
 }
 
-fn has_files(dir: &Path) -> bool {
-    dir.is_dir()
-        && WalkDir::new(dir).into_iter().filter_map(Result::ok).any(|e| e.file_type().is_file())
+fn has_files(dir: &Path) -> Result<bool, String> {
+    match std::fs::symlink_metadata(dir) {
+        Ok(m) if m.is_dir() => {}
+        Ok(_) => return Err("Falha ao ler pasta de saves: o caminho não é uma pasta".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("Falha ao ler pasta de saves: {e}")),
+    }
+    for entry in WalkDir::new(dir) {
+        let entry = entry.map_err(|e| format!("Falha ao ler pasta de saves: {e}"))?;
+        if entry.file_type().is_file() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
-pub(crate) fn backup(game_dir: &Path, tid: &str) -> Result<Option<PathBuf>, String> {
-    if !has_files(game_dir) {
+fn backup_with(
+    game_dir: &Path,
+    tid: &str,
+    copy: impl FnOnce(&Path, &Path) -> Result<(), String>,
+) -> Result<Option<PathBuf>, String> {
+    if !has_files(game_dir)? {
         return Ok(None);
     }
     let parent = game_dir.parent().ok_or("Pasta pai de save inválida")?;
-    let name = format!("{}{}", backup_prefix(tid), crate::catalog::now_secs());
-    let dir = parent.join(unique_folder(parent, &name));
-    copy_dir_all(game_dir, &dir).map_err(|e| format!("Falha ao criar backup do save: {e}"))?;
+    let now = crate::catalog::now_secs();
+    let dir = parent.join(unique_folder(parent, &format!("{}{}", backup_prefix(tid), now)));
+    let stage = parent.join(unique_folder(parent, &format!("{TMP_PREFIX}backup-{tid}-{now}")));
+    let published = copy(game_dir, &stage).and_then(|_| std::fs::rename(&stage, &dir).map_err(|e| e.to_string()));
+    if let Err(e) = published {
+        let _ = std::fs::remove_dir_all(&stage);
+        return Err(format!("Falha ao criar backup do save: {e}"));
+    }
     Ok(Some(dir))
+}
+
+pub(crate) fn backup(game_dir: &Path, tid: &str) -> Result<Option<PathBuf>, String> {
+    backup_with(game_dir, tid, |src, dst| copy_dir_all(src, dst).map_err(|e| e.to_string()))
 }
 
 pub(crate) fn list(parent: &Path, tid: &str) -> Vec<SaveBackup> {
@@ -61,6 +85,14 @@ pub(crate) fn restore(game_dir: &Path, tid: &str, id: &str) -> Result<(), String
     .ok_or("Backup não encontrado")?;
     std::fs::create_dir_all(parent).map_err(|e| format!("Falha ao restaurar save: {e}"))?;
 
+    let live = match std::fs::symlink_metadata(game_dir) {
+        Ok(m) if m.is_dir() => true,
+        Ok(_) => return Err("Falha ao restaurar save: o save atual não é uma pasta".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(format!("Falha ao restaurar save: {e}")),
+    };
+    let keep = if live { has_files(game_dir)? } else { false };
+
     let stage = checked_path(parent, &format!("{TMP_PREFIX}restore-{tid}"))?;
     let _ = std::fs::remove_dir_all(&stage);
     if let Err(e) = copy_dir_all(&backup_dir, &stage) {
@@ -69,8 +101,7 @@ pub(crate) fn restore(game_dir: &Path, tid: &str, id: &str) -> Result<(), String
     }
 
     let mut previous = None;
-    if game_dir.exists() {
-        let keep = has_files(game_dir);
+    if live {
         let name = format!("{}{}", backup_prefix(tid), crate::catalog::now_secs());
         let aside = parent.join(unique_folder(parent, &name));
         if let Err(e) = std::fs::rename(game_dir, &aside) {
@@ -221,7 +252,60 @@ mod tests {
         let root = test_dir("empty");
         let game = root.join("profile").join(TID);
         std::fs::create_dir_all(&game).unwrap();
-        assert!(!backup(&game, TID).unwrap().is_some());
+        assert!(backup(&game, TID).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn failed_backup_copy_is_not_published_and_keeps_original() {
+        let root = test_dir("backup-fail");
+        let game = root.join("profile").join(TID);
+        let parent = game.parent().unwrap();
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("userdata.dat"), b"ORIGINAL").unwrap();
+
+        let err = backup_with(&game, TID, |_, dst| {
+            std::fs::create_dir_all(dst).unwrap();
+            std::fs::write(dst.join("half.bin"), b"half").unwrap();
+            Err("disco cheio".into())
+        })
+        .unwrap_err();
+        assert!(err.starts_with("Falha ao criar backup do save: "), "{err}");
+        assert!(list(parent, TID).is_empty());
+        let leftovers: Vec<_> = std::fs::read_dir(parent)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(TMP_PREFIX))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+        assert_eq!(std::fs::read(game.join("userdata.dat")).unwrap(), b"ORIGINAL");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn restore_keeps_live_path_when_it_is_not_a_readable_save_folder() {
+        let root = test_dir("restore-live-file");
+        let game = root.join("profile").join(TID);
+        let parent = game.parent().unwrap();
+        std::fs::create_dir_all(parent).unwrap();
+        std::fs::write(&game, b"LIVE_NOT_A_DIR").unwrap();
+        let backup_dir = parent.join(format!("{TID}_backup_1"));
+        std::fs::create_dir_all(&backup_dir).unwrap();
+        std::fs::write(backup_dir.join("userdata.dat"), b"BACKUP").unwrap();
+
+        assert!(has_files(&game).unwrap_err().starts_with("Falha ao ler pasta de saves: "));
+        let err = restore(&game, TID, &format!("{TID}_backup_1")).unwrap_err();
+        assert!(err.starts_with("Falha ao restaurar save: "), "{err}");
+        assert_eq!(std::fs::read(&game).unwrap(), b"LIVE_NOT_A_DIR");
+        assert_eq!(std::fs::read(backup_dir.join("userdata.dat")).unwrap(), b"BACKUP");
+        let leftovers: Vec<_> = std::fs::read_dir(parent)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(TMP_PREFIX))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 }
