@@ -24,10 +24,10 @@ use gpui_kit::{
 use super::dialogs::ModalKind;
 use super::gb::GbStatus;
 use super::model::{self, RepoFilter, Sort};
-use super::theme::{Pal, u};
+use super::theme::{Pal, dim, font, radius, sp, u};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, badge, btn, count, icon, notice, panel_slice, search_box, seg, seg_btn, small,
-    spinner, tip,
+    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, count, empty_state, icon, notice, panel_slice, search_box,
+    seg, seg_btn, small, spinner, tip,
 };
 use super::{Progress, Tab, View, back, block, confirm, file_dialog, images, run};
 use crate::addons::Conflict;
@@ -188,11 +188,12 @@ fn row_splice(old: &[Row], new: &[Row]) -> Option<(Range<usize>, usize)> {
     (!range.is_empty() || added > 0).then_some((range, added))
 }
 
-/// Colunas de cartões de pelo menos 200 px com 14 px entre eles.
 fn card_cols(window_width: f32, zoom: f32) -> usize {
-    // trilho 56, jogos 300, margens do detalhe 56, margens do painel 28 e as duas bordas dele
-    let usable = window_width - 440. * zoom - 2.;
-    (((usable + 14. * zoom) / (214. * zoom)).floor() as usize).max(1)
+    const MIN_CARD: f32 = 200.;
+    const BORDERS: f32 = 2.;
+    let fixed = dim::RAIL + dim::SIDEBAR + 2. * sp::PAGE + 2. * sp::XL;
+    let usable = window_width - fixed * zoom - BORDERS;
+    (((usable + sp::LG * zoom) / ((MIN_CARD + sp::LG) * zoom)).floor() as usize).max(1)
 }
 
 fn source_label(s: Source) -> &'static str {
@@ -213,7 +214,7 @@ fn name_line(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Statefu
 
 fn sub_line(id: impl Into<ElementId>, text: impl Into<SharedString>, p: &Pal) -> Stateful<Div> {
     let text = text.into();
-    div().id(id).min_w_0().truncate().text_size(u(12.)).text_color(p.muted).child(text.clone()).tooltip(tip(text))
+    div().id(id).min_w_0().truncate().text_size(u(font::SM)).text_color(p.muted).child(text.clone()).tooltip(tip(text))
 }
 
 /// Título em negrito seguido do texto.
@@ -228,7 +229,7 @@ fn action_notice(tone: Tone, text: impl IntoElement, buttons: impl IntoIterator<
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(u(10.))
+        .gap(u(sp::MD))
         .child(div().flex_grow(1.).flex_shrink(1.).flex_basis(u(240.)).min_w_0().child(text))
         .children(buttons);
     notice(tone, body, p).items_center()
@@ -241,11 +242,11 @@ fn row_box(last: bool, p: &Pal) -> Div {
         .w_full()
         .flex()
         .items_center()
-        .gap(u(10.))
-        .px(u(16.))
-        .py(u(10.))
+        .gap(u(sp::MD))
+        .px(u(sp::XL))
+        .py(u(sp::MD))
         .when(!last, |d| d.border_b_1().border_color(p.border_soft))
-        .when(last, |d| d.rounded_b(u(11.)))
+        .when(last, |d| d.rounded_b(u(radius::LG - 1.)))
         .hover(move |s| s.bg(hover))
 }
 
@@ -254,17 +255,17 @@ pub(super) fn panel_head(p: &Pal) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(u(8.))
-        .px(u(16.))
-        .py(u(12.))
+        .gap(u(sp::MD))
+        .px(u(sp::XL))
+        .py(u(sp::LG))
         .border_b_1()
         .border_color(p.border)
-        .text_size(u(13.))
+        .text_size(u(font::MD))
         .font_weight(FontWeight::MEDIUM)
 }
 
 pub(super) fn panel_text(text: impl IntoElement, p: &Pal) -> Div {
-    div().px(u(16.)).py(u(14.)).text_color(p.muted).child(text)
+    div().px(u(sp::XL)).py(u(sp::LG)).text_color(p.muted).child(text)
 }
 
 // ---------------------------------------------------------------- fluxos assíncronos
@@ -278,7 +279,7 @@ async fn reload(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<
         })
         .ok()?;
     let info = run(this, cx, block(move || Ok(app::get_emu(app)))).await;
-    let (has_dir, has_catalog) = this
+    let (has_dir, has_catalog, fetch_pending) = this
         .update(cx, |v, cx| {
             (v.emu, v.emu_dir) = info.map_or((Emu::default(), None), |i| (i.kind, i.dir));
             v.emu_ready = true;
@@ -292,13 +293,19 @@ async fn reload(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<
             v.nsz_reset(cx);
             v.games_changed(cx);
             v.mods_changed(cx);
-            (v.emu_dir.is_some(), v.catalog.is_some())
+            (v.emu_dir.is_some(), v.catalog.is_some(), v.loading_catalog)
         })
         .ok()?;
     if !has_dir {
         return Some(());
     }
-    if has_catalog { load_games(this, cx).await } else { fetch_catalog(this, false, cx).await }
+    if has_catalog {
+        load_games(this, cx).await
+    } else if fetch_pending {
+        Some(())
+    } else {
+        fetch_catalog(this, false, cx).await
+    }
 }
 
 async fn fetch_catalog(this: &WeakEntity<View>, force: bool, cx: &mut AsyncWindowContext) -> Option<()> {
@@ -813,6 +820,7 @@ impl View {
         cx.spawn_in(window, async move |this, cx| {
             let path = pick.await?.path().to_string_lossy().into_owned();
             run(&this, cx, block(move || app::set_emu_dir(app, kind, path))).await?;
+            this.update_in(cx, |v, window, cx| v.scan_emus(window, cx)).ok()?;
             if this.update(cx, |v, _| v.emu == kind).ok()? {
                 reload(&this, cx).await;
             }
@@ -995,18 +1003,7 @@ impl View {
         self.sync_rows(window);
         let pane = div().flex().flex_col().flex_1().min_w_0().min_h_0();
         let pane = if self.selected_game().is_none() {
-            pane.child(
-                div()
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(u(10.))
-                    .text_color(p.muted)
-                    .child(icon(Ico::Mods).size(u(28.)).opacity(0.6))
-                    .child(self.t(K::SelectGame)),
-            )
+            pane.child(empty_state(Ico::Mods, self.t(K::SelectGame), p).size_full())
         } else {
             let pal = *p;
             let rows = list(
@@ -1018,30 +1015,11 @@ impl View {
                     .relative()
                     .flex_1()
                     .min_h_0()
-                    .child(rows.size_full().px(u(28.)).pt(u(22.)).pb(u(32.)))
+                    .child(rows.size_full().px(u(sp::PAGE)).pt(u(sp::XXL)).pb(u(sp::PAGE)))
                     .vertical_scrollbar(&self.mods.list),
             )
         };
         div().flex().flex_1().min_h_0().child(self.render_games(p, cx)).child(pane).into_any_element()
-    }
-
-    /// Capa do jogo, ou as iniciais.
-    fn avatar(&self, g: &Game, p: &Pal) -> Div {
-        let base = div().flex_none().size(u(36.)).rounded(u(6.));
-        match self.mods.covers.get(&g.tid.to_lowercase()) {
-            Some(cover) => {
-                base.child(img(cover.clone()).size_full().rounded(u(6.)).object_fit(ObjectFit::Cover))
-            }
-            None => base
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(p.badge)
-                .text_color(p.fg_soft)
-                .text_size(u(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(model::initials(g.name.as_deref().unwrap_or(&g.tid))),
-        }
     }
 
     fn render_game(&self, ix: usize, p: &Pal, cx: &Context<Self>) -> AnyElement {
@@ -1061,10 +1039,10 @@ impl View {
                     .w_full()
                     .flex()
                     .items_center()
-                    .gap(u(10.))
+                    .gap(u(sp::MD))
                     .h(u(50.))
-                    .px(u(8.))
-                    .rounded(u(8.))
+                    .px(u(sp::MD))
+                    .rounded(u(radius::MD))
                     .border_1()
                     .border_color(super::theme::clear())
                     .cursor_pointer()
@@ -1073,7 +1051,11 @@ impl View {
                     .hover(|s| s.bg(hover).text_color(p.fg))
                     .focus_visible(|s| s.border_color(focus))
                     .on_click(cx.listener(move |v, _, window, cx| v.select_game(tid.clone(), window, cx)))
-                    .child(self.avatar(g, p))
+                    .child(avatar(
+                        self.mods.covers.get(&g.tid.to_lowercase()).cloned(),
+                        model::initials(g.name.as_deref().unwrap_or(&g.tid)),
+                        p,
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -1083,8 +1065,8 @@ impl View {
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(u(6.))
-                                    .text_size(u(12.))
+                                    .gap(u(sp::SM))
+                                    .text_size(u(font::SM))
                                     .text_color(p.muted)
                                     .child(
                                         div()
@@ -1110,7 +1092,7 @@ impl View {
     fn render_games(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let (n, pal) = (self.mods.shown_games.len(), *p);
         let games: AnyElement = if n == 0 {
-            div().p(u(12.)).text_color(p.muted).child(self.t(K::NoGames)).into_any_element()
+            div().p(u(sp::LG)).text_color(p.muted).child(self.t(K::NoGames)).into_any_element()
         } else {
             div()
                 .relative()
@@ -1126,8 +1108,8 @@ impl View {
                     )
                     .track_scroll(&self.mods.games_scroll)
                     .size_full()
-                    .px(u(8.))
-                    .pb(u(12.)),
+                    .px(u(sp::MD))
+                    .pb(u(sp::LG)),
                 )
                 .vertical_scrollbar(&self.mods.games_scroll)
                 .into_any_element()
@@ -1136,7 +1118,7 @@ impl View {
             .flex()
             .flex_col()
             .flex_none()
-            .w(u(300.))
+            .w(u(dim::SIDEBAR))
             .min_h_0()
             .border_r_1()
             .border_color(p.border)
@@ -1145,15 +1127,15 @@ impl View {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(u(8.))
-                    .px(u(16.))
-                    .pt(u(14.))
-                    .pb(u(10.))
+                    .gap(u(sp::MD))
+                    .px(u(sp::XL))
+                    .pt(u(sp::LG))
+                    .pb(u(sp::MD))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(self.t(K::Games))
                     .child(count(n.to_string(), p)),
             )
-            .child(search_box(&self.mods.game_search, self.t(K::FilterGames), p).mx(u(12.)).mb(u(10.)))
+            .child(search_box(&self.mods.game_search, self.t(K::FilterGames), p).mx(u(sp::LG)).mb(u(sp::MD)))
             .child(games)
     }
 
@@ -1172,9 +1154,7 @@ impl View {
         };
         let tab = |id, label: String, to: Pane, n: AnyElement| {
             seg_btn(id, label, pane == to, p, cx)
-                .h(u(28.))
-                .px(u(14.))
-                .text_size(u(13.))
+                .text_size(u(font::MD))
                 .child(count(n, p))
                 .on_click(cx.listener(move |v, _, _, cx| v.set_pane(to, cx)))
         };
@@ -1192,9 +1172,9 @@ impl View {
             .flex_none()
             .flex_wrap()
             .items_center()
-            .gap(u(8.))
-            .px(u(28.))
-            .py(u(12.))
+            .gap(u(sp::MD))
+            .px(u(sp::PAGE))
+            .py(u(sp::LG))
             .border_b_1()
             .border_color(p.border)
             .child(tabs)
@@ -1302,7 +1282,7 @@ impl View {
         });
         let tone = if ready { Tone::Ok } else { Tone::Warn };
         let buttons = [dependencies, install, dismiss].into_iter().flatten();
-        Some(action_notice(tone, text, buttons, p).flex_none().mx(u(28.)).mt(u(10.)))
+        Some(action_notice(tone, text, buttons, p).flex_none().mx(u(sp::PAGE)).mt(u(sp::MD)))
     }
 
     fn icon_btn(&self, id: &'static str, i: Ico, k: K, p: &Pal, cx: &Context<Self>) -> Button {
@@ -1347,8 +1327,8 @@ impl View {
                 let text = strong_text(&self.t(K::GbWarnTitle), &format!(" {}", self.t(K::GbWarn)));
                 // `padding`, não margem: a margem do filho vazaria para fora do painel
                 panel_slice(false, false, p)
-                    .px(u(14.))
-                    .pt(u(14.))
+                    .px(u(sp::XL))
+                    .pt(u(sp::LG))
                     .child(notice(Tone::Warn, text, p))
                     .into_any_element()
             }
@@ -1357,7 +1337,7 @@ impl View {
             Row::GbCards { row, cols } => self.render_gb_cards(*row, *cols, p, cx).into_any_element(),
             Row::GbMore(more) => self.render_gb_more(*more, p, cx).into_any_element(),
         };
-        div().id(("row", ix)).w_full().when(starts_block, |d| d.pt(u(20.))).child(body).into_any_element()
+        div().id(("row", ix)).w_full().when(starts_block, |d| d.pt(u(sp::XXL))).child(body).into_any_element()
     }
 
     fn render_head(&self, update: Option<bool>, p: &Pal, cx: &mut Context<Self>) -> Option<Div> {
@@ -1365,7 +1345,7 @@ impl View {
         let cover = self.mods.covers.get(&g.tid.to_lowercase()).cloned();
         let update = update.map(|registered| {
             let (i, k, color) = if registered {
-                (Ico::Check, K::UpdatePackageFound, super::theme::rgba(0x34d399, 1.))
+                (Ico::Check, K::UpdatePackageFound, p.ok)
             } else {
                 (Ico::Alert, K::UpdatePackageUnregistered, p.warn_fg)
             };
@@ -1373,10 +1353,10 @@ impl View {
                 .id("update-package")
                 .flex()
                 .items_center()
-                .gap(u(4.))
-                .text_size(u(12.))
+                .gap(u(sp::XS))
+                .text_size(u(font::SM))
                 .text_color(color)
-                .child(icon(i).size(u(13.)))
+                .child(icon(i).size(u(dim::ICON_SM)))
                 .child(self.t(k))
                 .when(!registered, |d| d.tooltip(tip(self.t(K::UpdatePackageUnregisteredTip))))
         });
@@ -1384,9 +1364,9 @@ impl View {
             div()
                 .flex()
                 .items_center()
-                .gap(u(14.))
+                .gap(u(sp::LG))
                 .children(cover.map(|c| {
-                    img(c).flex_none().size(u(56.)).rounded(u(10.)).object_fit(ObjectFit::Cover)
+                    img(c).flex_none().size(u(56.)).rounded(u(radius::MD)).object_fit(ObjectFit::Cover)
                 }))
                 .child(
                     div()
@@ -1394,10 +1374,10 @@ impl View {
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .gap(u(4.))
+                        .gap(u(sp::XS))
                         .child(
                             div()
-                                .text_size(u(22.))
+                                .text_size(u(font::XL))
                                 .line_height(gpui_kit::relative(1.15))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(g.name.as_ref().unwrap_or(&g.tid).clone()),
@@ -1535,12 +1515,12 @@ impl View {
                     div()
                         .flex()
                         .items_center()
-                        .gap(u(6.))
+                        .gap(u(sp::SM))
                         .children(tag.map(|s| {
                             small(s, p.muted)
                                 .flex_none()
-                                .px(u(5.))
-                                .rounded(u(4.))
+                                .px(u(sp::SM))
+                                .rounded(u(radius::SM))
                                 .border_1()
                                 .border_color(p.border)
                         }))
@@ -1563,12 +1543,12 @@ impl View {
                 div()
                     .bg(p.input)
                     .when(!last, |d| d.border_b_1().border_color(p.border_soft))
-                    .when(last, |d| d.rounded_b(u(11.)))
+                    .when(last, |d| d.rounded_b(u(radius::LG - 1.)))
                     .children(subs.iter().enumerate().map(|(n, r)| {
                         row_box(n + 1 == subs.len(), p)
-                            .py(u(6.))
-                            .pl(u(32.))
-                            .text_size(u(13.))
+                            .py(u(sp::SM))
+                            .pl(u(sp::PAGE))
+                            .text_size(u(font::MD))
                             .child(name_line(("root", n), r.name.clone()).flex_1().min_w_0())
                             .child(size(self.tv(K::NFiles, &[("n", &r.file_count.to_string())])))
                             .child(
@@ -1629,9 +1609,8 @@ mod tests {
         assert_eq!(card_cols(1440., 1.), 4);
         assert_eq!(card_cols(900., 1.), 2);
         assert_eq!(card_cols(400., 1.), 1);
-        // 440 + 2 + 5 cartões de 200 + 4 vãos de 14
-        assert_eq!(card_cols(1498., 1.), 5);
-        assert_eq!(card_cols(1497., 1.), 4);
+        assert_eq!(card_cols(1494., 1.), 5);
+        assert_eq!(card_cols(1493., 1.), 4);
         assert_eq!(card_cols(1440., 2.), 1);
     }
 }

@@ -156,7 +156,6 @@ dict! {
     Launched => "Iniciando {name}…", "Starting {name}…";
     OnlyMatchTip => "Mostrar só mods da versão {v} do jogo (mods sem versão continuam visíveis)", "Show only mods for game version {v} (mods without a version stay visible)";
     NothingMatches => "Nada com esses filtros.", "Nothing matches these filters.";
-    GuideTitle => "Primeiros passos", "Getting started";
     GuideOpen => "Guia", "Guide";
     Menu => "Menu", "Menu";
     Settings => "Configurações", "Settings";
@@ -220,15 +219,6 @@ dict! {
     UpdNow => "Atualizar e reiniciar", "Update and restart";
     UpdLater => "Agora não", "Not now";
     UpdLatest => "Você já está na versão mais recente ({v})", "You're on the latest version ({v})";
-    GuideDone => "Entendi", "Got it";
-    G1t => "Escolha o emulador", "Pick your emulator";
-    G1b => "No topo, selecione Eden, yuzu ou Ryujinx. O app procura a pasta de dados sozinho; se não achar, use “Alterar” e aponte para ela.", "At the top, select Eden, yuzu or Ryujinx. The app finds the data folder by itself; if it can't, use “Change” and point to it.";
-    G2t => "Escolha um jogo", "Pick a game";
-    G2b => "A lista mostra os jogos que o emulador já conhece e os das suas pastas de jogos. Se o seu não aparecer, abra-o uma vez no emulador.", "The list shows games the emulator already knows plus those in your game folders. If yours is missing, open it once in the emulator.";
-    G3t => "Instale mods", "Install mods";
-    G3b => "Em Disponíveis, clique em Instalar. Os filtros de fonte e versão ajudam a reduzir a lista. Depois ative o mod no emulador: Configurar jogo → Add-Ons.", "Under Available, click Install. The source and version filters help narrow the list. Then enable the mod in the emulator: Configure game → Add-Ons.";
-    G4t => "Comprimir jogos (opcional)", "Compress games (optional)";
-    G4b => "Não é preciso para instalar mods. Na aba do compressor, comprima NSP/XCI ou descomprima NSZ/XCZ; exige o prod.keys configurado no emulador. A ferramenta só é baixada quando você usa pela primeira vez.", "Not needed to install mods. In the compressor tab, compress NSP/XCI or decompress NSZ/XCZ; it needs prod.keys set up in the emulator. The tool is only downloaded the first time you use it.";
     Showing => "Mostrando {shown} de {total}. Refine a busca.", "Showing {shown} of {total}. Refine your search.";
     Install => "Instalar", "Install";
     ViewGithub => "Ver no GitHub", "View on GitHub";
@@ -279,6 +269,27 @@ dict! {
     StageTool => "Preparando o nsz (na primeira vez ele é baixado)…", "Preparing nsz (first run downloads it)…";
     StageLegacy => "O nsz 5 não abre neste PC. Baixando uma versão compatível (~16 MB)…", "nsz 5 does not start on this PC. Downloading a compatible version (~16 MB)…";
     FailedShort => "Falhou — veja o log", "Failed — see the log";
+    ObWelcomeTitle => "Bem-vindo ao Eden Mod Manager", "Welcome to Eden Mod Manager";
+    ObWelcomeText => "Encontre, instale e gerencie mods de jogos de Switch no Eden, yuzu e Ryujinx.", "Find, install and manage Switch game mods for Eden, yuzu and Ryujinx.";
+    ObEmuTitle => "Qual emulador você usa?", "Which emulator do you use?";
+    ObEmuText => "O app procurou as pastas de dados neste computador. Você pode trocar de emulador depois, no topo da janela.", "The app looked for data folders on this computer. You can switch emulators later, at the top of the window.";
+    ObEmuScanning => "Procurando emuladores…", "Looking for emulators…";
+    ObGames => "Jogos: {n}", "Games: {n}";
+    ObReadyTitle => "Como instalar um mod", "How to install a mod";
+    Ob1t => "Escolha um jogo", "Pick a game";
+    Ob1b => "Os jogos do {emu} ficam na lista à esquerda. Se faltar algum, abra-o uma vez no emulador.", "Your {emu} games are in the list on the left. If one is missing, open it once in the emulator.";
+    Ob2t => "Clique em Instalar", "Click Install";
+    Ob2b => "Os mods vêm do repositório e do GameBanana. Troque de origem no topo da lista.", "Mods come from the repository and GameBanana. Switch between them at the top of the list.";
+    Ob3t => "Ative ou desative quando quiser", "Turn mods on or off anytime";
+    Ob3b => "Com o {emu} fechado, use o botão na lista de instalados. Também dá para mudar no {emu}, em Configurar jogo → Add-Ons.", "With {emu} closed, use the button in the installed list. You can also change it in {emu}, under Configure game → Add-Ons.";
+    Ob3bRyu => "Com o Ryujinx fechado, use o botão na lista de instalados. Também dá para mudar no Ryujinx: botão direito no jogo → Gerenciar mods.", "With Ryujinx closed, use the button in the installed list. You can also change it in Ryujinx: right-click the game → Manage Mods.";
+    Ob4t => "Comprimir jogos (opcional)", "Compress games (optional)";
+    Ob4b => "A aba Compressão (NSZ) reduz o tamanho dos arquivos. Não é preciso para instalar mods.", "The Compression (NSZ) tab makes game files smaller. You don't need it to install mods.";
+    ObStep => "Etapa {n} de {total}", "Step {n} of {total}";
+    ObBack => "Voltar", "Back";
+    ObNext => "Continuar", "Continue";
+    ObFinish => "Concluir", "Finish";
+    ObSkip => "Pular", "Skip";
 }
 
 /// Traduz `k` no idioma `lang`. `{emu}` vem de `emu`; as demais variáveis vêm de `vars`.

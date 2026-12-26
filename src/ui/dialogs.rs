@@ -4,10 +4,9 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, Size, WindowExt as _, dialog::DialogId};
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _, dialog::DialogId};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, FontWeight, InteractiveElement as _,
@@ -15,8 +14,10 @@ use gpui_kit::{
     Styled as _, StyledImage as _, Subscription, Window, div, img, px, relative,
 };
 
-use super::theme::{Pal, u, zoom};
-use super::widgets::{BtnExt as _, Ico, Kind, Tone, btn, icon, logo, notice, small, spinner, tip};
+use super::theme::{Pal, dim, font, radius, sp, u, zoom};
+use super::widgets::{
+    BtnExt as _, Ico, Kind, Tone, btn, check, icon, logo, notice, small, spinner, stat, tag, tip,
+};
 use super::{Progress, View, back, model, run};
 use crate::emu::Kind as Emu;
 use crate::gamebanana::{self, GbDetail, GbMod};
@@ -30,7 +31,6 @@ pub(crate) enum ModalKind {
     Save,
     Remove,
     GbMod,
-    Guide,
     Dependencies,
     Update,
     Settings,
@@ -42,7 +42,7 @@ impl ModalKind {
             ModalKind::Remove => 440.,
             ModalKind::GbMod => 640.,
             ModalKind::Dependencies | ModalKind::Settings => 680.,
-            ModalKind::Choose | ModalKind::Save | ModalKind::Guide | ModalKind::Update => 520.,
+            ModalKind::Choose | ModalKind::Save | ModalKind::Update => 520.,
         }
     }
 }
@@ -125,8 +125,8 @@ impl View {
             dialog
                 .centered()
                 .w(px(kind.width() * zoom(cx)))
-                .px(u(22.))
-                .py(u(20.))
+                .px(u(sp::XXL))
+                .py(u(sp::XXL))
                 .bg(cx.theme().popover)
                 .close_button(false)
                 // Enter fora de um botão "confirmaria" e fecharia o diálogo sem passar pelas regras dele
@@ -161,18 +161,10 @@ impl View {
     /// Depois de fechar, por qualquer caminho.
     fn modal_closed(&mut self, kind: ModalKind, cx: &mut Context<Self>) {
         self.dialogs.open.retain(|(k, _)| *k != kind);
-        if kind == ModalKind::Guide && !self.prefs.guide_seen {
-            self.prefs.guide_seen = true;
-            self.save_prefs(cx);
-        }
         cx.notify();
     }
 
-    /// Primeiro quadro pronto: guia na primeira vez e procura silenciosa por atualização.
-    pub(crate) fn start_dialogs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.prefs.guide_seen {
-            self.open_modal(ModalKind::Guide, window, cx);
-        }
+    pub(crate) fn start_update_check(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // os testes de janela não usam a rede
         if cfg!(test) || !(self.prefs.auto_update || update_now()) {
             return;
@@ -192,7 +184,7 @@ impl View {
         }
         if update_now() {
             self.install_update(window, cx);
-        } else if !self.modal_open(ModalKind::Guide) {
+        } else if self.onboarding.is_none() {
             self.dialogs.update = Some(info);
             self.open_modal(ModalKind::Update, window, cx);
         }
@@ -296,20 +288,20 @@ impl View {
         let label = self.t(K::Menu);
         let items: [(Ico, SharedString, bool, Run); 3] = [
             (Ico::Settings, self.t(K::Settings).into(), false, |v, w, cx| v.open_settings(w, cx)),
-            (Ico::Help, self.t(K::GuideOpen).into(), false, |v, w, cx| v.open_modal(ModalKind::Guide, w, cx)),
+            (Ico::Help, self.t(K::GuideOpen).into(), self.busy, |v, w, cx| v.open_onboarding(w, cx)),
             (Ico::Update, self.t(K::UpdCheck).into(), self.busy, |v, w, cx| v.check_update(w, cx)),
         ];
         let view = cx.weak_entity();
         btn("logo", Kind::Icon, p, cx)
-            .size(u(38.))
-            .rounded(px(10. * self.zoom))
+            .size(u(dim::RAIL_BTN))
+            .rounded(px(radius::MD * self.zoom))
             .tooltip(label.clone())
             .accessibility_label(label)
             // o logotipo é branco: no tema claro precisa de um fundo escuro
             .child(if p.dark {
                 div().child(img(logo()).size(u(32.)))
             } else {
-                div().p(u(3.)).rounded(u(8.)).bg(p.primary).child(img(logo()).size(u(26.)))
+                div().p(u(sp::XS)).rounded(u(radius::MD)).bg(p.primary).child(img(logo()).size(u(24.)))
             })
             // abaixo do logotipo: ao lado ele ficaria centrado e sairia pelo topo da janela
             .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, cx| {
@@ -319,11 +311,11 @@ impl View {
                         div()
                             .flex()
                             .items_center()
-                            .gap(u(6.))
-                            .h(u(34.))
-                            .text_size(u(13.))
+                            .gap(u(sp::SM))
+                            .h(u(dim::CONTROL))
+                            .text_size(u(font::MD))
                             .when(off, |d| d.opacity(0.4))
-                            .child(icon(i).size(u(16.)))
+                            .child(icon(i).size(u(dim::ICON)))
                             .child(text.clone())
                     });
                     menu.item(item.accessibility_label(label.clone()).disabled(off).on_click(move |_, window, cx| {
@@ -348,7 +340,6 @@ impl View {
             ModalKind::Save => self.render_save(&p, cx),
             ModalKind::Remove => self.render_remove(&p, cx),
             ModalKind::GbMod => self.render_gb_mod(&p, window, cx),
-            ModalKind::Guide => self.render_guide(&p, window, cx),
             ModalKind::Dependencies => self.render_dependencies(&p, window, cx),
             ModalKind::Update => self.render_update(&p, cx),
             ModalKind::Settings => self.render_settings(&p, window, cx),
@@ -361,14 +352,14 @@ impl View {
             div()
                 .flex()
                 .items_center()
-                .gap(u(8.))
-                .px(u(10.))
-                .rounded(u(8.))
+                .gap(u(sp::MD))
+                .px(u(sp::LG))
+                .rounded(u(radius::MD))
                 .bg(p.input)
                 .border_1()
                 .border_color(p.border_soft)
                 .child(
-                    check(("choice", ix), c.name.clone(), c.on).flex_1().min_w_0().py(u(8.)).on_change(cx.listener(
+                    check(("choice", ix), c.name.clone(), c.on).flex_1().min_w_0().py(u(sp::MD)).on_change(cx.listener(
                         move |v, on: &bool, _, cx| {
                             if let Some(c) = v.dialogs.choices.get_mut(ix) {
                                 c.on = *on;
@@ -384,12 +375,12 @@ impl View {
             .child(div().text_color(p.muted).child(self.t(K::ChooseHint)))
             .child(
                 scroll("choices", middle_height(0.8, window, cx))
-                    .my(u(8.))
-                    .child(div().flex().flex_col().gap(u(6.)).children(rows)),
+                    .my(u(sp::MD))
+                    .child(div().flex().flex_col().gap(u(sp::SM)).children(rows)),
             )
             .child(
                 actions()
-                    .mt(u(12.))
+                    .mt(u(sp::LG))
                     .child(self.cancel_btn("choose-cancel", ModalKind::Choose, p, cx))
                     .child(
                         btn("choose-ok", Kind::Primary, p, cx)
@@ -418,11 +409,11 @@ impl View {
         let title = self.t(K::SaveTitle);
         body(&title, p)
             .child(heading(title))
-            .child(div().mt(u(10.)).child(self.t(K::SaveWarning)))
+            .child(div().mt(u(sp::MD)).child(self.t(K::SaveWarning)))
             .child(
                 div()
-                    .my(u(14.))
-                    .font_weight(FontWeight::BOLD)
+                    .my(u(sp::LG))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.muted)
                     .child(self.t(K::SaveEmuClosedNotice)),
             )
@@ -452,7 +443,7 @@ impl View {
                 div()
                     .flex()
                     .items_center()
-                    .gap(u(14.))
+                    .gap(u(sp::LG))
                     .child(
                         div()
                             .flex()
@@ -460,22 +451,22 @@ impl View {
                             .items_center()
                             .justify_center()
                             .size(u(42.))
-                            .rounded(u(12.))
+                            .rounded(u(radius::LG))
                             .bg(p.danger_bg)
                             .text_color(p.danger)
-                            .child(icon(Ico::Trash).size(u(16.))),
+                            .child(icon(Ico::Trash).size(u(dim::ICON))),
                     )
                     .child(
                         div().flex_1().min_w_0().child(heading(title)).child(
-                            div().mt(u(2.)).truncate().text_size(u(13.)).text_color(p.fg_soft).child(name.clone()),
+                            div().mt(u(sp::XXS)).truncate().text_size(u(font::MD)).text_color(p.fg_soft).child(name.clone()),
                         ),
                     ),
             )
             .child(
                 div()
-                    .mt(u(12.))
-                    .mb(u(18.))
-                    .text_size(u(13.5))
+                    .mt(u(sp::LG))
+                    .mb(u(sp::XL))
+                    .text_size(u(font::MD))
                     .line_height(relative(1.5))
                     .text_color(p.fg_soft)
                     .child(self.t(desc)),
@@ -520,39 +511,25 @@ impl View {
         let cover = |url: &String| {
             img(url.clone()).image_cache(&self.thumbs).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)
         };
-        let stat = |i: Ico, n: u64| {
-            let text = model::compact(n, self.lang);
-            div().flex().items_center().gap(u(4.)).child(icon(i).size(u(12.))).child(text)
-        };
         let stats = div()
             .flex()
             .flex_wrap()
             .items_center()
-            .gap_x(u(14.))
-            .gap_y(u(4.))
-            .mt(u(2.))
-            .mb(u(10.))
-            .text_size(u(12.5))
+            .gap_x(u(sp::LG))
+            .gap_y(u(sp::XS))
+            .mt(u(sp::XXS))
+            .mb(u(sp::MD))
+            .text_size(u(font::SM))
             .text_color(p.muted)
-            .children(m.category.clone().map(|c| {
-                div()
-                    .max_w(u(160.))
-                    .truncate()
-                    .px(u(5.))
-                    .rounded(u(4.))
-                    .bg(p.badge)
-                    .text_size(u(11.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(c)
-            }))
+            .children(m.category.clone().map(|c| tag(c, 160., p)))
             .when_some(detail, |d, i| {
                 d.children(i.submitter.as_ref().map(|n| self.tv(K::GbBy, &[("name", n)])))
                     .children(i.version.as_ref().map(|v| format!("v{v}")))
             })
-            .child(stat(Ico::Eye, m.views.into()).id("gbm-views").tooltip(tip(self.t(K::GbViews))))
-            .child(stat(Ico::Heart, m.likes.into()))
+            .child(stat(Ico::Eye, model::compact(m.views.into(), self.lang)).id("gbm-views").tooltip(tip(self.t(K::GbViews))))
+            .child(stat(Ico::Heart, model::compact(m.likes.into(), self.lang)))
             .when_some(detail, |d, i| {
-                d.child(stat(Ico::Update, i.downloads))
+                d.child(stat(Ico::Update, model::compact(i.downloads, self.lang)))
                     .when(i.size > 0, |d| d.child(model::fmt_size(i.size, self.lang)))
                     .when(i.updated > 0, |d| {
                         let date = model::date(i.updated as i64, self.lang);
@@ -564,7 +541,7 @@ impl View {
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap(u(6.))
+                .gap(u(sp::SM))
                 .text_color(p.muted)
                 .child(crate::i18n::tr_err(self.lang, e))
                 .child(
@@ -578,7 +555,7 @@ impl View {
             div()
                 .flex()
                 .items_center()
-                .gap(u(8.))
+                .gap(u(sp::MD))
                 .text_color(p.muted)
                 .child(spinner(14., cx))
                 .child(self.t(K::GbDetailLoading))
@@ -587,12 +564,12 @@ impl View {
             div()
                 .flex()
                 .items_start()
-                .gap(u(8.))
-                .mb(u(12.))
-                .text_size(u(12.))
+                .gap(u(sp::MD))
+                .mb(u(sp::LG))
+                .text_size(u(font::SM))
                 .line_height(relative(1.4))
                 .text_color(color)
-                .child(icon(Ico::Alert).size(u(16.)).flex_none().text_color(p.warn_fg))
+                .child(icon(Ico::Alert).size(u(dim::ICON)).flex_none().text_color(p.warn_fg))
                 .child(div().flex_1().min_w_0().child(text))
         };
         let url = model::github_url(&m.entry);
@@ -600,11 +577,11 @@ impl View {
             .child(
                 div()
                     .relative()
-                    .mt(u(-6.))
-                    .mx(u(-8.))
-                    .mb(u(12.))
+                    .mt(u(-sp::SM))
+                    .mx(u(-sp::MD))
+                    .mb(u(sp::LG))
                     .h(px(320. * self.zoom).min(window.viewport_size().height * 0.4))
-                    .rounded(u(10.))
+                    .rounded(u(radius::MD))
                     .overflow_hidden()
                     .bg(p.badge)
                     // a miniatura fica por baixo até a imagem grande chegar
@@ -619,7 +596,7 @@ impl View {
                     .min_h(u(42.))
                     .child(text),
             )
-            .child(div().h(u(14.)))
+            .child(div().h(u(sp::LG)))
             .when(m.nsfw, |d| d.child(warn(self.t(K::NsfwModWarn), p.warn_fg)))
             .child(warn(self.t(K::GbWarnShort), p.muted))
             .child(
@@ -646,54 +623,6 @@ impl View {
             .into_any_element()
     }
 
-    fn render_guide(&self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.t(K::GuideTitle);
-        let steps = [(K::G1t, K::G1b), (K::G2t, K::G2b), (K::G3t, K::G3b), (K::G4t, K::G4b)];
-        let steps = steps.into_iter().enumerate().map(|(ix, (head, text))| {
-            div()
-                .flex()
-                .items_start()
-                .gap(u(12.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .size(u(24.))
-                        .rounded_full()
-                        .bg(p.badge)
-                        .text_color(p.fg_soft)
-                        .text_size(u(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child((ix + 1).to_string()),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(head)))
-                        .child(div().text_color(p.muted).child(self.t(text))),
-                )
-        });
-        body(&title, p)
-            .child(heading(title))
-            .child(
-                scroll("guide-steps", middle_height(0.8, window, cx))
-                    .mt(u(14.))
-                    .child(div().flex().flex_col().gap(u(14.)).children(steps)),
-            )
-            .child(actions().mt(u(18.)).child(self.close_btn(
-                "guide-done",
-                Kind::Primary,
-                K::GuideDone,
-                ModalKind::Guide,
-                p,
-                cx,
-            )))
-            .into_any_element()
-    }
-
     fn render_dependencies(&self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let title = self.t(K::Dependencies);
         let warning = match self.emu {
@@ -705,8 +634,8 @@ impl View {
             div()
                 .flex()
                 .items_start()
-                .gap(u(8.))
-                .mb(u(16.))
+                .gap(u(sp::MD))
+                .mb(u(sp::XL))
                 .child(div().flex_none().w(u(16.)).child(format!("{n}.")))
                 .child(
                     div()
@@ -715,8 +644,8 @@ impl View {
                         .flex()
                         .flex_col()
                         .items_start()
-                        .gap(u(8.))
-                        .child(div().font_weight(FontWeight::BOLD).child(self.t(head)))
+                        .gap(u(sp::MD))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(head)))
                         .child(self.t(text))
                         // a situação dos frameworks só aparece no primeiro passo
                         .when_some(self.fw_missing().filter(|_| n == 1 && self.emu != Emu::Yuzu), |d, missing| {
@@ -734,16 +663,16 @@ impl View {
                 )
         };
         let content = div()
-            .child(div().mt(u(6.)).mb(u(12.)).child(self.t(K::DependenciesIntro)))
-            .children(warning.map(|k| notice(Tone::Warn, self.t(k), p).mb(u(12.))))
+            .child(div().mt(u(sp::SM)).mb(u(sp::LG)).child(self.t(K::DependenciesIntro)))
+            .children(warning.map(|k| notice(Tone::Warn, self.t(k), p).mb(u(sp::LG))))
             .child(step(1, K::DependenciesStep1, K::DependenciesAuto))
             .child(step(2, K::DependenciesStep3, K::DependenciesVerify))
             .child(step(3, K::DependenciesStep4, K::DependenciesInstall))
             .child(div().text_color(p.muted).child(self.t(K::DependenciesOther)));
         body(&title, p)
             .child(heading(title))
-            .child(scroll("deps-body", middle_height(0.8, window, cx)).mt(u(8.)).child(content))
-            .child(actions().mt(u(16.)).child(self.close_btn(
+            .child(scroll("deps-body", middle_height(0.8, window, cx)).mt(u(sp::MD)).child(content))
+            .child(actions().mt(u(sp::XL)).child(self.close_btn(
                 "deps-close",
                 Kind::Primary,
                 K::SetClose,
@@ -762,22 +691,22 @@ impl View {
             .child(div().text_color(p.muted).child(self.tv(K::UpdBody, &[("cur", &info.current)])))
             .children(info.notes.as_ref().filter(|n| !n.is_empty()).map(|notes| {
                 div()
-                    .mt(u(8.))
+                    .mt(u(sp::MD))
                     .bg(p.input)
                     .border_1()
                     .border_color(p.border_soft)
-                    .rounded(u(8.))
-                    .text_size(u(13.))
+                    .rounded(u(radius::MD))
+                    .text_size(u(font::MD))
                     .child(
                         scroll("upd-notes", px(240. * self.zoom))
-                            .px(u(12.))
-                            .py(u(10.))
+                            .px(u(sp::LG))
+                            .py(u(sp::MD))
                             .child(notes.replace('\r', "")),
                     )
             }))
             .child(
                 actions()
-                    .mt(u(16.))
+                    .mt(u(sp::XL))
                     .child(self.close_btn("upd-later", Kind::Ghost, K::UpdLater, ModalKind::Update, p, cx))
                     .child(
                         // instalar encerra o app: não pode cortar outra tarefa no meio
@@ -806,23 +735,23 @@ pub(super) fn body(title: &str, p: &Pal) -> Stateful<Div> {
         .aria_label(SharedString::from(title.to_string()))
         .flex()
         .flex_col()
-        .text_size(u(14.))
+        .text_size(u(font::BASE))
         .line_height(relative(1.45))
         .text_color(p.fg)
 }
 
 pub(super) fn heading(text: impl Into<SharedString>) -> Div {
-    div().flex_none().mb(u(4.)).text_size(u(16.)).font_weight(FontWeight::BOLD).child(text.into())
+    div().flex_none().mb(u(sp::XS)).text_size(u(font::LG)).font_weight(FontWeight::SEMIBOLD).child(text.into())
 }
 
 pub(super) fn actions() -> Div {
-    div().flex().flex_none().items_center().justify_end().gap(u(8.))
+    div().flex().flex_none().items_center().justify_end().gap(u(sp::MD))
 }
 
 /// Área do meio que rola, para título e botões ficarem sempre visíveis.
 pub(super) fn scroll(id: impl Into<gpui_kit::ElementId>, max_h: Pixels) -> Scroll {
     // espaço para a barra de rolagem não cobrir o conteúdo
-    div().h_auto().max_h(max_h).pr(u(12.)).overflow_y_scrollbar().id(id)
+    div().h_auto().max_h(max_h).pr(u(sp::LG)).overflow_y_scrollbar().id(id)
 }
 
 type Scroll = gpui_kit::component::scroll::Scrollable<Div>;
@@ -830,11 +759,6 @@ type Scroll = gpui_kit::component::scroll::Scrollable<Div>;
 /// Altura do meio: `share` da janela menos margens, título e botões.
 pub(super) fn middle_height(share: f32, window: &Window, cx: &App) -> Pixels {
     (window.viewport_size().height * share - px(130. * zoom(cx))).max(px(80.))
-}
-
-pub(super) fn check(id: impl Into<gpui_kit::ElementId>, label: impl Into<SharedString>, on: bool) -> Checkbox {
-    // `Size::Size` herda o texto de 14px; os tamanhos nomeados o reduziriam
-    Checkbox::new(id).with_size(Size::Size(px(14.))).label(label.into()).checked(on)
 }
 
 #[cfg(all(test, feature = "driver"))]
@@ -948,7 +872,6 @@ mod window_tests {
     fn every_dialog_keeps_its_buttons_reachable(cx: &mut TestAppContext) {
         let (window, view) = open(cx);
         let kinds = [
-            (ModalKind::Guide, "guide-done"),
             (ModalKind::Dependencies, "deps-close"),
             (ModalKind::Update, "upd-later"),
             (ModalKind::Settings, "set-close"),
@@ -983,10 +906,10 @@ mod window_tests {
                 assert!(v.notice.is_none() && !v.modal_open(ModalKind::Update), "silencioso sem novidade");
                 v.show_update(update(None), window, cx);
                 assert_eq!(v.notice.as_deref(), Some("You're on the latest version (0.5.0)"));
-                v.open_modal(ModalKind::Guide, window, cx);
+                v.open_onboarding(window, cx);
                 v.startup_update(update(Some("9.0.0")), window, cx);
-                assert!(!v.modal_open(ModalKind::Update), "o guia tem prioridade");
-                v.close_modal(ModalKind::Guide, window, cx);
+                assert!(!v.modal_open(ModalKind::Update), "o assistente tem prioridade");
+                v.close_onboarding(cx);
                 v.startup_update(update(Some("9.0.0")), window, cx);
                 assert!(v.modal_open(ModalKind::Update));
             });

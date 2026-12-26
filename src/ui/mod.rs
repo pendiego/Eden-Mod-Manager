@@ -3,11 +3,14 @@
 //! chamadas ao backend). Cada área acrescenta um `impl View` e o próprio estado no seu arquivo.
 
 pub(crate) mod dialogs;
+#[cfg(feature = "gallery")]
+pub(crate) mod gallery;
 pub(crate) mod gb;
 pub(crate) mod images;
 pub(crate) mod model;
 pub(crate) mod mods;
 pub(crate) mod nsz;
+pub(crate) mod onboarding;
 pub(crate) mod settings;
 pub(crate) mod theme;
 pub(crate) mod widgets;
@@ -34,8 +37,8 @@ use crate::prefs::{self, UiPrefs};
 use crate::{rt, trace};
 
 use images::Thumbs;
-use theme::{Pal, u};
-use widgets::{BtnExt as _, Ico, Kind, btn, icon, progress_track, seg, seg_btn, small, spinner, tip};
+use theme::{Pal, dim, font, radius, sp, u};
+use widgets::{BtnExt as _, Ico, Kind, btn, icon, panel, progress_track, seg, seg_btn, small, spinner, tip};
 
 gpui_kit::actions!(app, [ZoomIn, ZoomOut, ZoomReset]);
 
@@ -89,6 +92,7 @@ pub(crate) struct View {
     pub(crate) mods: mods::ModsState,
     pub(crate) gb: gb::GbState,
     pub(crate) dialogs: dialogs::DialogState,
+    pub(crate) onboarding: Option<onboarding::Onboarding>,
     pub(crate) settings: settings::SettingsState,
     pub(crate) nsz: nsz::NszState,
 
@@ -221,7 +225,7 @@ impl View {
         // Depois do primeiro quadro: aí já existe a camada de diálogos da janela.
         cx.on_next_frame(window, |v, window, cx| {
             trace::mark("first");
-            v.start_dialogs(window, cx);
+            v.start_update_check(window, cx);
             #[cfg(feature = "trace")]
             window.on_next_frame(|_, _| {
                 trace::mark("shown");
@@ -251,6 +255,7 @@ impl View {
             mods: mods::ModsState::new(lang, window, cx),
             gb: gb::GbState::default(),
             dialogs: dialogs::DialogState::default(),
+            onboarding: None,
             settings: settings::SettingsState::default(),
             nsz: nsz::NszState::new(lang, window, cx),
             prefs,
@@ -259,6 +264,9 @@ impl View {
             _subs,
         };
         view.reload_emu(window, cx);
+        if !view.prefs.guide_seen {
+            view.open_onboarding(window, cx);
+        }
         view
     }
 
@@ -356,8 +364,8 @@ impl View {
     fn rail_btn(&self, id: &'static str, i: Ico, label: String, on: bool, p: &Pal, cx: &App) -> Button {
         btn(id, Kind::Icon, p, cx)
             .icon(icon(i))
-            .size(u(38.))
-            .rounded(px(10. * self.zoom))
+            .size(u(dim::RAIL_BTN))
+            .rounded(px(radius::MD * self.zoom))
             .tooltip(label.clone())
             .accessibility_label(label)
             .aria_selected(on)
@@ -375,13 +383,13 @@ impl View {
             .flex_col()
             .flex_none()
             .items_center()
-            .gap(u(6.))
-            .w(u(56.))
+            .gap(u(sp::SM))
+            .w(u(dim::RAIL))
             .h_full()
-            .py(u(12.))
+            .py(u(sp::LG))
             .border_r_1()
             .border_color(p.border)
-            .child(div().mb(u(10.)).child(self.render_logo_menu(p, cx)))
+            .child(div().mb(u(sp::MD)).child(self.render_logo_menu(p, cx)))
             .child(
                 self.rail_btn("tab-mods", Ico::Mods, self.t(K::TabMods), self.tab == Tab::Mods, p, cx).on_click(
                     cx.listener(|v, _, _, cx| {
@@ -426,12 +434,12 @@ impl View {
             .flex()
             .flex_none()
             .items_center()
-            .gap(u(14.))
+            .gap(u(sp::LG))
             .h(u(52.))
-            .px(u(20.))
+            .px(u(sp::XXL))
             .border_b_1()
             .border_color(p.border)
-            .child(div().flex_none().text_size(u(15.)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .child(div().flex_none().text_size(u(font::LG)).font_weight(FontWeight::SEMIBOLD).child(title))
             .child(seg("emus", self.t(K::Emulator), p).children(emus))
             .child(div().flex_1())
             .children(self.catalog_date().map(|s| small(s, p.muted).flex_none()))
@@ -440,7 +448,7 @@ impl View {
                     .id("emu-dir")
                     .max_w(relative(0.34))
                     .truncate()
-                    .text_size(u(12.))
+                    .text_size(u(font::SM))
                     .text_color(p.muted)
                     .child(self.tv(K::EdenLabel, &[("path", &dir)]))
                     .tooltip(tip(dir)),
@@ -460,19 +468,15 @@ impl View {
             .justify_center()
             .items_start()
             .child(
-                div()
+                panel(p)
                     .mt(relative(0.12))
                     .max_w(u(460.))
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(u(10.))
-                    .p(u(28.))
+                    .gap(u(sp::MD))
+                    .p(u(sp::PAGE))
                     .text_center()
-                    .rounded(u(12.))
-                    .bg(p.panel)
-                    .border_1()
-                    .border_color(p.border)
                     .child(self.t(K::NoEden))
                     .child(
                         div()
@@ -498,9 +502,9 @@ impl View {
             .aria_label(SharedString::from(text.clone()))
             .flex()
             .items_center()
-            .gap(u(10.))
+            .gap(u(sp::MD))
             .border_color(color)
-            .child(icon(i).size(u(16.)).text_color(color))
+            .child(icon(i).size(u(dim::ICON)).text_color(color))
             .child(div().flex_1().min_w_0().child(text))
             .child(
                 btn(id, Kind::Icon, p, cx)
@@ -537,8 +541,8 @@ impl View {
                 div()
                     .flex()
                     .justify_between()
-                    .mb(u(6.))
-                    .text_size(u(12.))
+                    .mb(u(sp::SM))
+                    .text_size(u(font::SM))
                     .child(label)
                     .child(div().text_color(p.muted).child(text)),
             )
@@ -557,11 +561,11 @@ impl View {
                 .left_0()
                 .right_0()
                 .bottom(u(20.))
-                .px(u(20.))
+                .px(u(sp::XXL))
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap(u(8.))
+                .gap(u(sp::MD))
                 .children(download.map(|d| self.render_download(d, p)))
                 .children(self.error_text().map(|e| self.render_toast(false, e, p, cx)))
                 .children(self.notice.clone().map(|n| self.render_toast(true, n, p, cx)))
@@ -574,10 +578,10 @@ fn toast(p: &Pal) -> gpui_kit::Div {
     div()
         .w_full()
         .max_w(u(440.))
-        .pl(u(16.))
-        .pr(u(12.))
-        .py(u(10.))
-        .rounded(u(12.))
+        .pl(u(sp::XL))
+        .pr(u(sp::LG))
+        .py(u(sp::MD))
+        .rounded(u(radius::LG))
         .bg(p.toast)
         .border_1()
         .shadow(p.shadow())
@@ -592,14 +596,35 @@ fn clamp_zoom(z: f32) -> f32 {
 impl Render for View {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.pal();
-        let body = if !self.emu_ready {
-            div().flex_1().into_any_element()
-        } else if self.emu_dir.is_none() {
-            self.render_no_emu(&p, cx)
-        } else if self.tab == Tab::Nsz {
-            self.render_nsz(&p, cx)
+        let content = if let Some(ob) = self.onboarding.as_ref() {
+            self.render_onboarding(ob, &p, cx)
         } else {
-            self.render_mods(&p, window, cx)
+            let body = if !self.emu_ready {
+                div().flex_1().into_any_element()
+            } else if self.emu_dir.is_none() {
+                self.render_no_emu(&p, cx)
+            } else if self.tab == Tab::Nsz {
+                self.render_nsz(&p, cx)
+            } else {
+                self.render_mods(&p, window, cx)
+            };
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .child(self.render_rail(&p, cx))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .child(self.render_topbar(&p, cx))
+                        .child(body),
+                )
+                .into_any_element()
         };
         div()
             .relative()
@@ -607,19 +632,9 @@ impl Render for View {
             .size_full()
             .bg(p.base)
             .text_color(p.fg)
-            .text_size(u(14.))
+            .text_size(u(font::BASE))
             .line_height(relative(1.45))
-            .child(self.render_rail(&p, cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .child(self.render_topbar(&p, cx))
-                    .child(body),
-            )
+            .child(content)
             .children(self.render_toasts(&p, cx))
     }
 }
@@ -692,41 +707,8 @@ pub(crate) mod testing {
 #[cfg(all(test, feature = "driver"))]
 mod window_tests {
     use super::*;
-    use dialogs::ModalKind;
     use gpui_kit::TestAppContext;
     use gpui_kit::test::TestWindowExt as _;
-
-    #[gpui_kit::test]
-    fn guide_opens_once_and_escape_closes_it(cx: &mut TestAppContext) {
-        let (window, view) = testing::open(UiPrefs { lang: Some(Lang::En), ..Default::default() }, cx);
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            assert!(view.read(cx).modal_open(ModalKind::Guide));
-            window.press(if cfg!(target_os = "macos") { "cmd-=" } else { "ctrl-=" }, cx);
-            assert_eq!(view.read(cx).zoom, 1.1, "zoom vale com diálogo aberto");
-            window.press("escape", cx);
-            assert!(!view.read(cx).modal_open(ModalKind::Guide));
-            assert!(view.read(cx).prefs.guide_seen);
-        })
-        .unwrap();
-        // o foco começa no corpo: Enter só vale depois de Tab chegar ao botão
-        cx.executor().advance_clock(std::time::Duration::from_secs(1));
-        cx.update_window(window, |_, window, cx| {
-            view.update(cx, |v, cx| v.open_modal(ModalKind::Guide, window, cx));
-            window.render_frame(cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            window.press("enter", cx);
-            assert!(view.read(cx).modal_open(ModalKind::Guide));
-            window.press("tab", cx);
-            window.press("enter", cx);
-            assert!(!view.read(cx).modal_open(ModalKind::Guide));
-        })
-        .unwrap();
-    }
 
     #[gpui_kit::test]
     fn toasts_dismiss_and_language_switches(cx: &mut TestAppContext) {
