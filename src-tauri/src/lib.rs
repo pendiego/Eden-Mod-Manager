@@ -6,6 +6,7 @@ mod install;
 mod nsz;
 mod pack;
 mod prefs;
+mod profiles;
 mod saves;
 mod update;
 
@@ -377,6 +378,10 @@ pub fn run() {
             saves::backup_save,
             saves::restore_save,
             saves::open_save_folder,
+            profiles::list_profiles,
+            profiles::save_profile,
+            profiles::delete_profile,
+            profiles::apply_profile,
             nsz::nsz_run,
             nsz::nsz_can_verify,
             nsz::list_roms,

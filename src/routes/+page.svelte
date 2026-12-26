@@ -9,7 +9,7 @@
     api, githubUrl, modPath, SOURCE_LABEL, norm,
     type Catalog, type Conflict, type Game, type InstalledView, type ModEntry, type NszOp, type Prepared, type RomFile,
     type Emu, type RootInfo, type Source, type UpdateCheck, type EmuDir, type StorageInfo,
-    type GbMod, type GbMore, type GbDetail, type FrameworkStatus, type ModUpdate, type SaveBackup,
+    type GbMod, type GbMore, type GbDetail, type FrameworkStatus, type ModUpdate, type SaveBackup, type Profile,
   } from "$lib/api";
   import { EMU_HINT, EMU_NAME, i18n, locale, setLang, t, trErr, type Lang } from "$lib/i18n.svelte";
 
@@ -638,6 +638,8 @@
     installed = tid ? await api.listInstalled(tid).catch((e) => { error = trErr(String(e)); return []; }) : [];
     const c = tid && installed.length > 1 ? await api.listConflicts(tid).catch(() => []) : [];
     if (selected?.tid === tid) conflicts = c;
+    profiles = [];
+    if (tid) await loadProfiles(tid);
   }
 
   let updates = $state<ModUpdate[]>([]);
@@ -653,6 +655,50 @@
     void loadModUpdates();
   }
   const updCount = (tid: string) => updates.filter((u) => u.tid === tid).length;
+  let profiles = $state<Profile[]>([]);
+  let profDlg = $state<HTMLDialogElement>();
+  let profName = $state("");
+  async function loadProfiles(tid: string) {
+    const p = await api.listProfiles(tid).catch((e) => { error = trErr(String(e)); return null; });
+    if (p && selected?.tid === tid) profiles = p;
+  }
+  function profileOn(p: Profile) {
+    const mods = installed.filter((i) => i.destination !== "save");
+    const on = mods.filter((i) => i.enabled).map((i) => i.folder).sort();
+    const want = p.folders.filter((f) => mods.some((i) => i.folder === f)).sort();
+    return on.length === want.length && on.every((f, n) => f === want[n]);
+  }
+  function openProfiles() {
+    error = "";
+    notice = "";
+    profName = "";
+    openModal(profDlg);
+  }
+  async function applyProfile(p: Profile) {
+    const tid = selected?.tid;
+    if (!tid || busy) return;
+    busy = true;
+    const r = await run(() => api.applyProfile(tid, p.name));
+    busy = false;
+    progress = null;
+    await refreshInstalled();
+    if (r !== undefined) notice = t("profileApplied", { name: p.name });
+  }
+  async function saveProfile() {
+    const tid = selected?.tid;
+    const name = profName.trim();
+    if (!tid || !name) return;
+    const r = await run(() => api.saveProfile(tid, name));
+    if (r === undefined) return;
+    profName = "";
+    await loadProfiles(tid);
+  }
+  async function deleteProfile(name: string) {
+    const tid = selected?.tid;
+    if (!tid) return;
+    const r = await run(() => api.deleteProfile(tid, name));
+    if (r !== undefined) await loadProfiles(tid);
+  }
   async function toggle(i: InstalledView) {
     if (busy) return;
     busy = true;
@@ -1156,6 +1202,16 @@
               </div>
             {/if}
 
+            {#if installed.some((i) => i.destination !== "save")}
+              <div class="cats-row">
+                <div class="seg" role="group" aria-label={t("profiles")}>
+                  {#each profiles as p (p.name)}
+                    <button aria-pressed={profileOn(p)} title={t("profileCount", { n: p.folders.length })} onclick={() => applyProfile(p)}>{#if profileOn(p)}{@render icon(ICON.check)}{/if}{p.name}</button>
+                  {/each}
+                  <button onclick={openProfiles} title={t("profiles")}>{@render icon(ICON.plus)}{t("profileManage")}</button>
+                </div>
+              </div>
+            {/if}
             <section class="panel">
               <h3 class="panel-head">{t("installed")} <span class="count">{installed.length}</span><span class="spacer"></span><button class="icon-btn" disabled={busy} aria-label={t("addLocal")} title={t("addLocal")} onclick={installLocal}>{@render icon(ICON.plus)}</button><button class="icon-btn" aria-label={t("openModFolder")} title={t("openModFolder")} onclick={() => api.openModFolder(selected!.tid)}>{@render icon(ICON.folder)}</button></h3>
               {#each installed as i (i.folder)}
@@ -1340,6 +1396,32 @@
       <div class="actions">
         <button class="ghost" onclick={cancelRemove}>{t("cancel")}</button>
         <button class="danger" onclick={confirmRemove}>{@render icon(ICON.trash)}{t("remove")}</button>
+      </div>
+    {/if}
+  </dialog>
+
+  <dialog bind:this={profDlg} class="modal saves" aria-labelledby="prof-title" tabindex="-1">
+    {#if selected}
+      <h3 id="prof-title">{t("profiles")}</h3>
+      <p class="muted small">{t("profileHint")}</p>
+      <form class="prof-form" onsubmit={(e) => { e.preventDefault(); void saveProfile(); }}>
+        <input type="text" bind:value={profName} required maxlength="40" placeholder={t("profileName")} aria-label={t("profileName")} />
+        <button class="primary" type="submit">{t("profileSave")}</button>
+      </form>
+      <div class="rootlist">
+        {#each profiles as p (p.name)}
+          <div class="dirrow">
+            <span class="path" title={p.name}>{p.name}</span>
+            <span class="muted small">{t("profileCount", { n: p.folders.length })}</span>
+            <button class="ghost" onclick={() => deleteProfile(p.name)}>{t("remove")}</button>
+          </div>
+        {:else}
+          <p class="muted">{t("profileEmpty")}</p>
+        {/each}
+      </div>
+      {#if error}<p class="serr" role="alert">{error}</p>{:else if notice}<p class="muted small" role="status">{notice}</p>{/if}
+      <div class="actions">
+        <button class="primary" onclick={() => profDlg?.close()}>{t("setClose")}</button>
       </div>
     {/if}
   </dialog>
@@ -1812,6 +1894,8 @@
   .saves .dirrow { gap: 8px; }
   .saves .serr, .saves p.muted { margin: 0 0 8px; }
   .saves .actions { flex-wrap: wrap; }
+  .prof-form { display: flex; gap: 8px; margin: 10px 0 12px; }
+  .prof-form input { flex: 1; min-width: 0; }
   .guide li { counter-increment: step; display: grid; grid-template-columns: 24px 1fr; column-gap: 12px; }
   .guide li::before { content: counter(step); grid-row: span 2; width: 24px; height: 24px; border-radius: 50%; background: var(--badge); color: var(--fg-soft); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
   .guide li > * { grid-column: 2; }

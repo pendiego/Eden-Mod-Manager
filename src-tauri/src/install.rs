@@ -72,9 +72,9 @@ pub struct Installed {
     #[serde(default)]
     emu: Kind,
     #[serde(default)]
-    destination: Destination,
+    pub(crate) destination: Destination,
     tid: String,
-    folder: String,
+    pub(crate) folder: String,
     mod_id: String,
     root_key: String,
     name: String,
@@ -88,8 +88,8 @@ pub struct Installed {
 #[derive(Serialize)]
 pub struct InstalledView {
     #[serde(flatten)]
-    item: Installed,
-    enabled: bool,
+    pub(crate) item: Installed,
+    pub(crate) enabled: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -137,15 +137,23 @@ fn load_manifest(app: &AppHandle) -> Result<Vec<Installed>, String> {
     Ok(std::fs::read(&p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default())
 }
 
+pub(crate) fn write_json(path: &Path, v: &impl serde::Serialize, what: &str) -> Result<(), String> {
+    let fail = |e: &dyn std::fmt::Display| format!("Falha ao salvar {what}: {e}");
+    let json = serde_json::to_vec_pretty(v).map_err(|e| fail(&e))?;
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    let r = path.parent().map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|_| std::fs::write(&tmp, json))
+        .and_then(|_| std::fs::rename(&tmp, path));
+    r.map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        fail(&e)
+    })
+}
+
 fn save_manifest(app: &AppHandle, m: &[Installed]) -> Result<(), String> {
-    let json = serde_json::to_vec_pretty(m).map_err(|e| e.to_string())?;
-    let path = manifest_path(app)?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, json).and_then(|_| std::fs::rename(&tmp, &path))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            format!("Falha ao salvar manifesto: {e}")
-        })
+    write_json(&manifest_path(app)?, &m, "manifesto")
 }
 
 pub fn cleanup_tmp(load: &Path) {

@@ -74,6 +74,7 @@ export type UpdateCheck = { current: string; version: string | null; notes: stri
 export type EmuDir = { kind: Emu; dir: string | null };
 export type StorageInfo = { cacheBytes: number; toolsBytes: number };
 export type SaveBackup = { id: string; createdAt: number; bytes: number };
+export type Profile = { tid: string; name: string; folders: string[] };
 
 export const norm = (s: string) =>
   s
@@ -133,6 +134,10 @@ export const api = {
   backupSave: (tid: string) => invoke<void>("backup_save", { tid }),
   restoreSave: (tid: string, id: string) => invoke<void>("restore_save", { tid, id }),
   openSaveFolder: (tid: string) => invoke<void>("open_save_folder", { tid }),
+  listProfiles: (tid: string) => invoke<Profile[]>("list_profiles", { tid }),
+  saveProfile: (tid: string, name: string) => invoke<void>("save_profile", { tid, name }),
+  deleteProfile: (tid: string, name: string) => invoke<void>("delete_profile", { tid, name }),
+  applyProfile: (tid: string, name: string) => invoke<void>("apply_profile", { tid, name }),
   listRoms: () => invoke<RomFile[]>("list_roms"),
   nszRun: (op: NszOp, path: string, deleteSource: boolean) =>
     invoke<NszResult>("nsz_run", { op, path, deleteSource }),
