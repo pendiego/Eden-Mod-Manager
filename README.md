@@ -1,20 +1,36 @@
 <div align="center">
 
-<img src="assets/logo.png" alt="Eden Mod Manager" width="96" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo.png">
+  <img src="assets/logo-light.png" alt="Eden Mod Manager logo" width="96">
+</picture>
 
 # Eden Mod Manager
 
-**Browse, install and manage Nintendo Switch mods in Eden, yuzu and Ryujinx.**
+**Browse, install and manage Nintendo Switch mods for Eden, yuzu and Ryujinx.**
 
-Windows, Linux and macOS. Optional NSZ tools.
+A native Rust desktop app for Windows, Linux and macOS. No web view, no account.
 
-[![Build](https://github.com/pendiego/Eden-Mod-Manager/actions/workflows/build.yml/badge.svg)](https://github.com/pendiego/Eden-Mod-Manager/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/pendiego/Eden-Mod-Manager?color=white)](https://github.com/pendiego/Eden-Mod-Manager/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-white.svg)](LICENSE)
+[![build](https://img.shields.io/github/actions/workflow/status/pendiego/Eden-Mod-Manager/build.yml?style=flat-square&label=build&color=white)](https://github.com/pendiego/Eden-Mod-Manager/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/pendiego/Eden-Mod-Manager?style=flat-square&color=white)](https://github.com/pendiego/Eden-Mod-Manager/releases/latest)
+[![downloads](https://img.shields.io/github/downloads/pendiego/Eden-Mod-Manager/total?style=flat-square&color=white)](https://github.com/pendiego/Eden-Mod-Manager/releases)
+[![license](https://img.shields.io/github/license/pendiego/Eden-Mod-Manager?style=flat-square&color=white)](LICENSE)
+[![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-white?style=flat-square)](#download)
 
-[Download](#download) · [Quick start](#quick-start) · [Supported mods](#supported-mods) · [User guide](docs/USER_GUIDE.md)
+[Download](#download) · [Highlights](#highlights) · [Quick start](#quick-start) · [Screenshots](#screenshots) · [User guide](docs/USER_GUIDE.md) · [Design system](DESIGN.md)
+
+<img src="docs/screenshots/mods.png" alt="Eden Mod Manager showing installed and repository mods for The Legend of Zelda" width="840">
 
 </div>
+
+## Highlights
+
+- **Every mod source in one list.** Official database, TheBoy181, Switch Mods Wiki Archive, PT-BR translation pack and GameBanana, with search and source switching at the top.
+- **Install and manage without opening a game.** Pick a game, install a mod (choosing a variant when offered), and enable, disable or remove it from the Installed list.
+- **GameBanana built in.** Curated or all mods per game, category chips, featured filter, search, sorting and an adult-content filter on by default. Open a mod to read its details and uploads.
+- **Compression tools included (optional).** Compress NSP/XCI to NSZ and decompress NSZ/XCZ. Compressed games show an NSZ badge with a direct shortcut, and game updates found in your game folders are registered automatically.
+- **First-run onboarding.** Finds Eden, yuzu and Ryujinx data folders with their game counts, asks for your language and walks through installing a mod. Reopen it from the logo menu under **Guide**.
+- **Native and fast.** Rust and GPUI, no Node.js and no system web view. Light and dark themes, Mica on Windows 11, monochrome design system.
 
 ## Download
 
@@ -22,72 +38,55 @@ Get the latest build from the [Releases page](https://github.com/pendiego/Eden-M
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows | `*-setup.exe` | Installer |
+| Windows | `Eden.Mod.Manager_*_x64-setup.exe` | Installer (x64) |
 | Windows | `EdenModManager-portable.zip` | No install; stores app data beside the `.exe` |
 | Linux | `.deb`, `.AppImage` | Needs a Vulkan or OpenGL driver and X11/XWayland |
-| macOS | `.dmg` | Apple Silicon; not notarized |
+| macOS | `Eden.Mod.Manager_*_aarch64.dmg` | Apple Silicon; not notarized |
 
-The Linux window has not yet been verified to render on a real desktop; CI only proves the process starts and stays alive.
+> [!WARNING]
+> The Linux window has not yet been verified to render on a real desktop. CI only proves the process starts and stays alive, and that the packages install and self-update.
+
+> [!NOTE]
+> Portable copies from 0.2.2 or older looked for the retired `EdenModHub-portable.zip` and need a one-time manual download. Current portable builds and installers update in the app.
 
 ## Quick start
 
-1. Select Eden, yuzu or Ryujinx. Use **Change** if the app needs a different data folder.
-2. Select a game from the list.
-3. Click **Install** on a mod. Choose a variant if the app offers one.
-4. Enable the mod in the emulator under *Configure game → Add-Ons*.
-
-Use **+** in the Installed panel to install your own `.zip`, `.7z` or `.rar` archive.
+1. **Get set up once.** On first launch, the onboarding wizard asks for the interface language and looks for Eden, yuzu and Ryujinx data folders, showing how many games each one has. Pick your emulator, or use **Change…** if the folder is wrong. Reopen the wizard later from the logo menu under **Guide**.
+2. **Pick a game.** Choose one from the list on the left. Use **Change** at the top of the window to switch emulator or data folder at any time.
+3. **Install a mod.** Choose the Repository or GameBanana tab, select a mod and click **Install**. Pick a variant if the app offers one. Use **+** in the Installed panel to install your own `.zip`, `.7z` or `.rar` archive.
+4. **Enable it in the emulator.** Enable the mod under *Configure game → Add-Ons*. Installed mods can be toggled from the app while the emulator is closed.
 
 ## Supported mods
 
-- Catalog mods from the official database, TheBoy181, the Switch Mods Wiki Archive and the PT-BR translation pack.
-- GameBanana mods. These are third-party uploads and are not reviewed by this app. Browse curated or all mods, filter by mod type (courses, skins, modpacks, etc.), sort by likes, date, views, downloads or name, filter featured community creations, and toggle the adult content filter (enabled by default). The downloads sort ranks the game's 200 most downloaded mods first (GameBanana's index does not expose download counts); the rest follow by likes.
-- Standard mod archives with recognized `romfs`, `exefs`, `romfslite`, `romfs_ext` or `cheats` content.
+**Sources**
+
+- The official database, TheBoy181, the Switch Mods Wiki Archive and the PT-BR translation pack, combined in the Repository tab.
+- GameBanana, with third-party uploads that this app does not review. Browse curated or all mods, filter by category, featured flag and adult content, and sort by likes, newest, views, downloads or name. The downloads sort ranks the game's 200 most-downloaded mods first (GameBanana's index does not expose download counts); the rest follow by likes.
+
+**Packages**
+
+- Standard mod archives with `romfs`, `exefs`, `romfslite`, `romfs_ext` or `cheats` content.
 - Mario Kart 8 Deluxe archives with raw `Audio`, `Course`, `Driver`, `Kart` or `UI` folders.
-- Super Smash Bros. Ultimate ARCropolis mods for Eden and Ryujinx. Yuzu is not supported for ARCropolis.
+- Super Smash Bros. Ultimate ARCropolis mods, on Eden and Ryujinx only; yuzu is not supported for ARCropolis.
 
-Archive extensions do not guarantee a supported layout. TKCL containers with a filename ending in `_tkcl.zip` are skipped. Other games can require loaders that the app does not provide.
+The file extension does not guarantee a supported layout. TKCL containers with a filename ending in `_tkcl.zip` are skipped. Other games can require loaders that the app does not provide.
 
-The app also includes optional tools to compress NSP/XCI files and decompress NSZ/XCZ files. Games stored in compressed format display an NSZ indicator and direct shortcut to decompress them, and game update packages found in your game folders are automatically registered in the emulator.
+**NSZ tools (optional)**
 
-## User guide
-
-See the [User Guide](docs/USER_GUIDE.md) for setup, mod installation, supported layouts, Smash dependencies and troubleshooting.
+Compress NSP/XCI files and decompress NSZ/XCZ files. Games stored in a compressed format display an NSZ indicator and a direct shortcut to decompress them. Game update packages found in your game folders are registered in the emulator automatically.
 
 ## Screenshots
 
-<details>
-<summary>Open the screenshot gallery</summary>
-
-<p align="center">
-  <img src="docs/screenshots/mods.png" alt="Installed and available repository mods for a game" width="720" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/gamebanana.png" alt="GameBanana tab with third-party content notice and mod cards" width="720" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/dependencies.png" alt="External dependencies guide for Smash Ultimate mods using Skyline and ARCropolis" width="720" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/gamebanana-popup.png" alt="GameBanana mod details popup" width="720" />
-</p>
-
-| Your games | NSZ compressor |
-|---|---|
-| <img src="docs/screenshots/games.png" alt="Game list" /> | <img src="docs/screenshots/nsz.png" alt="NSZ compressor" /> |
-
-| App menu | Settings |
-|---|---|
-| <img src="docs/screenshots/menu.png" alt="App menu" /> | <img src="docs/screenshots/settings.png" alt="Settings" /> |
-
-<p align="center">
-  <img src="docs/screenshots/onboarding.png" alt="First-run onboarding" width="720" />
-</p>
-
-</details>
+| | |
+|:---:|:---:|
+| <img src="docs/screenshots/gamebanana.png" alt="GameBanana browser with category, sort and adult content filters" width="100%"> | <img src="docs/screenshots/gamebanana-popup.png" alt="GameBanana mod details popup" width="100%"> |
+| <sub><b>GameBanana</b> · Community mods with filters and sorting</sub> | <sub><b>Mod details</b> · Description, screenshots, uploads and variants</sub> |
+| <img src="docs/screenshots/dependencies.png" alt="External dependencies guide for Smash Ultimate mods" width="100%"> | <img src="docs/screenshots/onboarding.png" alt="First-run onboarding showing detected emulator folders" width="100%"> |
+| <sub><b>Smash Ultimate dependencies</b> · Skyline and ARCropolis setup guide</sub> | <sub><b>Onboarding</b> · Language, detected emulators and game counts</sub> |
+| <img src="docs/screenshots/games.png" alt="Game list for the selected emulator" width="100%"> | <img src="docs/screenshots/nsz.png" alt="NSZ compression tab" width="100%"> |
+| <sub><b>Your games</b> · Base games with NSZ shortcuts</sub> | <sub><b>NSZ compressor</b> · Compress NSP/XCI and decompress NSZ/XCZ</sub> |
+| <img src="docs/screenshots/menu.png" alt="Logo menu with settings, guide and updates" width="100%"> | <img src="docs/screenshots/settings.png" alt="Settings window" width="100%"> |
+| <sub><b>App menu</b> · Guide, settings and updates</sub> | <sub><b>Settings</b> · Appearance, language, folders and updates</sub> |
 
 ## Build from source
 
@@ -103,7 +102,10 @@ cargo test
 
 The default profile is `dev-fast` (from `.cargo/config.toml`). On Linux the app needs a Vulkan or OpenGL driver and X11/XWayland.
 
-UI tests and screenshots use the gpui-kit driver: `GPUI_KIT_DRIVER=stdin cargo run --features driver` reads commands from stdin.
+Developer extras:
+
+- `cargo run --features gallery` opens the design system gallery next to the app. Tokens, components and usage rules are documented in [DESIGN.md](DESIGN.md).
+- `GPUI_KIT_DRIVER=stdin cargo run --features driver` drives UI tests and screenshots through the gpui-kit driver.
 
 ## Credits
 
