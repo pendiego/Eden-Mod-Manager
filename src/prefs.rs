@@ -59,7 +59,7 @@ pub struct StorageInfo {
     pub(crate) tools_bytes: u64,
 }
 
-fn size(p: &std::path::Path) -> u64 {
+pub(crate) fn size(p: &std::path::Path) -> u64 {
     walkdir::WalkDir::new(p)
         .into_iter()
         .flatten()

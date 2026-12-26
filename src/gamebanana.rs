@@ -160,6 +160,8 @@ async fn send(url: &str, throttle: &Throttle, inflight: &tokio::sync::Semaphore)
     }
 }
 
+const BAD_BODY: &str = "Resposta inválida: ";
+
 async fn get<T: serde::de::DeserializeOwned>(path: &str, query: &[(&str, String)]) -> Result<T, String> {
     let qs: Vec<String> = query
         .iter()
@@ -170,7 +172,7 @@ async fn get<T: serde::de::DeserializeOwned>(path: &str, query: &[(&str, String)
     if !resp.status().is_success() {
         return Err(format!("GameBanana respondeu HTTP {}", resp.status()));
     }
-    resp.json().await.map_err(|e| format!("Resposta inválida: {e}"))
+    resp.json().await.map_err(|e| format!("{BAD_BODY}{e}"))
 }
 
 /// Resolve a entrada do GameBanana para Switch quando o título inclui o sufixo da plataforma.
@@ -353,6 +355,21 @@ fn image(media: &serde_json::Value, keys: &[&str]) -> Option<String> {
     })
 }
 
+pub fn entry(id: u64, name: String, tid: Option<String>) -> ModEntry {
+    ModEntry {
+        id: format!("{}{}", Source::Gamebanana.id_prefix(), id),
+        tid,
+        name,
+        version: None,
+        kind: ModKind::Archive,
+        files: vec![ModFile { src: id.to_string(), dest: String::new() }],
+        size: 0,
+        group: String::new(),
+        source: Source::Gamebanana,
+        revision: None,
+    }
+}
+
 /// Mods do jogo `tid`/`name`. `all` = tudo que o site tem; senão só os curados.
 /// Resultado fica em memória por `TTL`; `fresh` ignora o cache (botão de atualizar).
 fn to_gb_mods(recs: BTreeMap<u64, Rec>, tid: &str) -> Vec<GbMod> {
@@ -374,17 +391,7 @@ fn to_gb_mods(recs: BTreeMap<u64, Rec>, tid: &str) -> Vec<GbMod> {
                 featured: r.featured,
                 nsfw,
                 category,
-                entry: ModEntry {
-                    id: format!("{}{}", Source::Gamebanana.id_prefix(), r.id),
-                    tid: Some(tid.to_string()),
-                    name: r.name,
-                    version: None,
-                    kind: ModKind::Archive,
-                    files: vec![ModFile { src: r.id.to_string(), dest: String::new() }],
-                    size: 0,
-                    group: String::new(),
-                    source: Source::Gamebanana,
-                },
+                entry: entry(r.id, r.name, Some(tid.to_string())),
             }
         })
         .collect();
@@ -535,8 +542,10 @@ pub async fn detail(id: u64) -> Result<GbDetail, String> {
 
 #[derive(Deserialize)]
 struct Files {
+    #[serde(rename = "_idRow", default)]
+    id: u64,
     #[serde(rename = "_aFiles", default)]
-    files: Vec<File>,
+    files: Option<Vec<File>>,
 }
 
 #[derive(Deserialize)]
@@ -549,8 +558,9 @@ struct File {
     added: u64,
 }
 
-fn select_download(files: Vec<File>) -> Option<(String, String)> {
+fn select_download(files: Option<Vec<File>>) -> Option<(u64, String, String)> {
     files
+        .unwrap_or_default()
         .into_iter()
         .filter_map(|f| {
             let ext = f.name.rsplit_once('.')?.1.to_lowercase();
@@ -559,14 +569,54 @@ fn select_download(files: Vec<File>) -> Option<(String, String)> {
                 .then_some((f.added, f.url, ext))
         })
         .max_by_key(|(added, ..)| *added)
-        .map(|(_, url, ext)| (url, ext))
 }
 
 /// URL e extensão do arquivo instalável mais recente do mod.
 pub async fn download_url(mod_id: &str) -> Result<(String, String), String> {
     let f: Files = get(&format!("Mod/{mod_id}"), &[("_csvProperties", "_aFiles".into())]).await?;
     select_download(f.files)
+        .map(|(_, url, ext)| (url, ext))
         .ok_or_else(|| "Nenhum pacote compatível neste mod do GameBanana".into())
+}
+
+#[derive(Clone, Debug)]
+pub struct LatestFile {
+    pub added: u64,
+    pub url: String,
+}
+
+pub async fn latest_files(ids: &[u64]) -> HashMap<u64, LatestFile> {
+    const PROPS: &str = "_idRow,_aFiles";
+    const BAD_IDS: &str = "GameBanana respondeu HTTP 400";
+    let mut out = HashMap::new();
+    for chunk in ids.chunks(PER_PAGE as usize) {
+        let rows = chunk.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let batch: Result<Vec<Files>, String> = get("Mod/Multi", &[("_csvRowIds", rows), ("_csvProperties", PROPS.into())]).await;
+        match batch {
+            Ok(list) => {
+                for m in list {
+                    if m.id != 0 {
+                        if let Some((added, url, _)) = select_download(m.files) {
+                            out.insert(m.id, LatestFile { added, url });
+                        }
+                    }
+                }
+            }
+            // um id apagado derruba o lote inteiro, ora com 400, ora com 200 e um objeto de erro
+            Err(e) if e.starts_with(BAD_IDS) || e.starts_with(BAD_BODY) => {
+                for &id in chunk {
+                    let one: Result<Files, String> = get(&format!("Mod/{id}"), &[("_csvProperties", PROPS.into())]).await;
+                    if let Ok(m) = one {
+                        if let Some((added, url, _)) = select_download(m.files) {
+                            out.insert(id, LatestFile { added, url });
+                        }
+                    }
+                }
+            }
+            Err(_) => {}
+        }
+    }
+    out
 }
 
 
@@ -708,7 +758,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             select_download(files.files),
-            Some(("https://gamebanana.com/dl/1581292".into(), "7z".into()))
+            Some((1765825170, "https://gamebanana.com/dl/1581292".into(), "7z".into()))
         );
     }
 
@@ -732,7 +782,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             select_download(files.files),
-            Some(("https://gamebanana.com/dl/1584000".into(), "zip".into()))
+            Some((1766241688, "https://gamebanana.com/dl/1584000".into(), "zip".into()))
         );
     }
 

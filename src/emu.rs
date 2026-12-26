@@ -183,10 +183,13 @@ impl Emu {
                 }
                 let tid_upper = tid.to_ascii_uppercase();
                 let matching: Vec<_> = entries.iter().filter(|p| p.join(&tid_upper).is_dir()).collect();
+                let backups = profiles_with_save_backups(&entries, &tid_upper);
                 if matching.len() == 1 {
                     Ok(matching[0].join(&tid_upper))
-                } else if matching.len() > 1 {
+                } else if matching.len() > 1 || backups.len() > 1 {
                     Err("Múltiplos perfis de usuário encontrados com save deste jogo. Destino ambíguo.".into())
+                } else if let Some(profile) = backups.first() {
+                    Ok(profile.join(&tid_upper))
                 } else if entries.len() == 1 {
                     Ok(entries[0].join(&tid_upper))
                 } else {
@@ -212,24 +215,23 @@ impl Emu {
         }
     }
 
-    pub fn is_running(&self) -> bool {
-        let exe_names = match self.kind {
-            Kind::Eden => &["eden.exe", "eden"][..],
-            Kind::Yuzu => &["yuzu.exe", "yuzu"][..],
-            Kind::Ryujinx => &["ryujinx.exe", "Ryujinx.exe", "Ryujinx", "ryujinx"][..],
+    /// `exe`: o executável em uso, que pode ter outro nome (`Eden-v0.0.4.exe`).
+    pub fn is_running(&self, exe: Option<&Path>) -> bool {
+        let mut exe_names = match self.kind {
+            Kind::Eden => vec!["eden.exe", "eden-cli.exe", "eden", "eden-cli"],
+            Kind::Yuzu => vec!["yuzu.exe", "yuzu-cmd.exe", "yuzu", "yuzu-cmd"],
+            Kind::Ryujinx => vec!["Ryujinx.exe", "Ryujinx.Ava.exe", "Ryujinx", "ryujinx", "Ryujinx.Ava"],
         };
+        exe_names.extend(exe.and_then(Path::file_name).and_then(|n| n.to_str()));
         #[cfg(windows)]
         {
+            use std::os::windows::process::CommandExt;
             let output = std::process::Command::new("tasklist")
                 .args(["/NH", "/FO", "CSV"])
+                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
                 .output();
             if let Ok(out) = output {
-                let stdout = String::from_utf8_lossy(&out.stdout).to_lowercase();
-                for name in exe_names {
-                    if stdout.contains(&name.to_lowercase()) {
-                        return true;
-                    }
-                }
+                return tasklist_has(&String::from_utf8_lossy(&out.stdout), &exe_names);
             }
             false
         }
@@ -256,6 +258,23 @@ pub fn check_tid(tid: &str) -> Result<(), String> {
     } else {
         Err("TID inválido".into())
     }
+}
+
+fn profiles_with_save_backups(profiles: &[PathBuf], tid_upper: &str) -> Vec<PathBuf> {
+    let prefix = crate::saves::backup_prefix(tid_upper);
+    profiles
+        .iter()
+        .filter(|p| std::fs::read_dir(p).is_ok_and(|rd| rd.flatten().any(|e| e.file_name().to_string_lossy().starts_with(&prefix))))
+        .cloned()
+        .collect()
+}
+
+#[cfg(any(windows, test))]
+fn tasklist_has(stdout: &str, names: &[&str]) -> bool {
+    stdout.lines().any(|line| {
+        let image = line.split(',').next().unwrap_or("").trim_matches('"').to_lowercase();
+        names.iter().any(|name| image == name.to_lowercase())
+    })
 }
 
 /// Apenas IDs que terminam em 000 são jogos base no Switch (updates terminam em 800 e DLCs em outros sufixos).
@@ -867,5 +886,13 @@ mod tests {
         assert_eq!(ryu.save_dir(tid).unwrap(), ryu_dir.join("bis/user/save/0000000000000001/0"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tasklist_matches_exact_emulator_image_names() {
+        let other = "\"eden-mod-manager.exe\",\"1\",\"Console\"\r\n\"node.exe\",\"2\",\"Console\"\r\n";
+        assert!(!tasklist_has(other, &["eden.exe", "eden"]));
+        assert!(tasklist_has("\"eden.exe\",\"3\",\"Console\"\r\n", &["eden.exe", "eden"]));
+        assert!(tasklist_has("\"Ryujinx.exe\",\"4\",\"Console\"\r\n", &["Ryujinx.exe", "Ryujinx"]));
     }
 }
