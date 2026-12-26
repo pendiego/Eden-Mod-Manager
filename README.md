@@ -84,7 +84,7 @@ See the [User Guide](docs/USER_GUIDE.md) for setup, mod installation, supported 
 | <img src="docs/screenshots/menu.png" alt="App menu" /> | <img src="docs/screenshots/settings.png" alt="Settings" /> |
 
 <p align="center">
-  <img src="docs/screenshots/guide.png" alt="Getting started guide" width="480" />
+  <img src="docs/screenshots/onboarding.png" alt="First-run onboarding" width="720" />
 </p>
 
 </details>
