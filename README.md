@@ -75,6 +75,10 @@ See the [User Guide](docs/USER_GUIDE.md) for setup, mod installation, supported 
   <img src="docs/screenshots/gamebanana-popup.png" alt="GameBanana mod details popup" width="720" />
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/saves.png" alt="Save backups dialog with restore buttons" width="720" />
+</p>
+
 | Your games | NSZ compressor |
 |---|---|
 | <img src="docs/screenshots/games.png" alt="Game list" /> | <img src="docs/screenshots/nsz.png" alt="NSZ compressor" /> |
