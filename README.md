@@ -32,9 +32,11 @@ Get the latest build from the [Releases page](https://github.com/pendiego/Eden-M
 1. Select Eden, yuzu or Ryujinx. Use **Change** if the app needs a different data folder.
 2. Select a game from the list.
 3. Click **Install** on a mod. Choose a variant if the app offers one.
-4. Enable the mod in the emulator under *Configure game → Add-Ons*.
+4. The mod is on right after install. Use **Disable** in the Installed panel, with the emulator closed, to turn it off.
 
 Use **+** in the Installed panel to install your own `.zip`, `.7z` or `.rar` archive.
+
+Installed mods show when a newer file is available, with a one-click update. Game mod profiles save which mods are on and switch between sets. The **Saves** button in the game header lists, creates and restores save backups.
 
 ## Supported mods
 

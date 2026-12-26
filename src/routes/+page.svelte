@@ -824,7 +824,7 @@
     busy = false;
     if (r) {
       const isSave = r.some((i) => i.destination === "save");
-      notice = isSave ? t("saveInstalledNotice") : t(emu === "ryujinx" ? "installedNoticeRyu" : "installedNotice");
+      notice = isSave ? t("saveInstalledNotice") : t("installedNotice");
       dropUpdates(r);
     }
     else failedId = installingId;

@@ -15,6 +15,8 @@ Eden Mod Manager: desktop app (Tauri 2 + SvelteKit 5 + Rust) to browse, install 
 | `src-tauri/src/pack.rs` | PT-BR translation pack: one release `.zip` read by HTTP Range (list from the central directory, extract only one TID). GitHub's CDN rejects suffix ranges (`bytes=-N`) with 501 |
 | `src-tauri/src/gamebanana.rs` | GameBanana API v11, fetched per game when it is opened: index pages 6 at a time (global cap of 6 requests in flight, one retry on 429), 10 minute in-memory cache (curated is derived from the full list), `gamebanana_detail` for the popup. Mods live only in the backend `CatalogState`, not in the frontend catalog |
 | `src-tauri/src/install.rs` | `download` (emits `download-progress`), install/uninstall, manifest |
+| `src-tauri/src/saves.rs` | Save backups beside the emulator save folder: list, create, restore |
+| `src-tauri/src/profiles.rs` | Per-game mod profiles (`profiles.json` in app data): save active mods, apply, delete |
 | `src-tauri/src/nsz.rs` | NSZ tool download and runs |
 | `src-tauri/src/update.rs` | `check_update` / `install_update`, portable self-replace, minisign `verify` |
 | `src-tauri/src/prefs.rs` | Settings backend: `storage_info`, `clear_cache`, `remove_tools` |

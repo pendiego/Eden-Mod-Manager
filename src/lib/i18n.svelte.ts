@@ -180,7 +180,7 @@ const dict = {
     g2t: "Escolha um jogo",
     g2b: "A lista mostra os jogos que o emulador já conhece e os das suas pastas de jogos. Se o seu não aparecer, abra-o uma vez no emulador.",
     g3t: "Instale mods",
-    g3b: "Em Disponíveis, clique em Instalar. Os filtros de fonte e versão ajudam a reduzir a lista. Depois ative o mod no emulador: Configurar jogo → Add-Ons.",
+    g3b: "Em Disponíveis, clique em Instalar. Os filtros de fonte e versão ajudam a reduzir a lista. O mod já entra ativo; use Desativar no painel Instalados para desligar.",
     g4t: "Comprimir jogos (opcional)",
     g4b: "Não é preciso para instalar mods. Na aba do compressor, comprima NSP/XCI ou descomprima NSZ/XCZ; exige o prod.keys configurado no emulador. A ferramenta só é baixada quando você usa pela primeira vez.",
     showing: "Mostrando {shown} de {total}. Refine a busca.",
@@ -219,7 +219,6 @@ const dict = {
     profileEmpty: "Nenhum perfil deste jogo.",
     installSelected: "Instalar selecionados",
     emulator: "Emulador",
-    installedNoticeRyu: "Instalado. Ative/desative em Ryujinx → botão direito no jogo → Gerenciar mods",
     nszIntroOther:
       "NSZ e XCZ são versões comprimidas de NSP e XCI. O {emu} pode não abrir esses formatos: use Descomprimir para voltar a NSP/XCI. Exige prod.keys configurado no {emu}.",
     nszIntro:
@@ -405,7 +404,7 @@ const dict = {
     g2t: "Pick a game",
     g2b: "The list shows games the emulator already knows plus those in your game folders. If yours is missing, open it once in the emulator.",
     g3t: "Install mods",
-    g3b: "Under Available, click Install. The source and version filters help narrow the list. Then enable the mod in the emulator: Configure game → Add-Ons.",
+    g3b: "Under Available, click Install. The source and version filters help narrow the list. Mods are on right away; use Disable in the Installed panel to turn one off.",
     g4t: "Compress games (optional)",
     g4b: "Not needed to install mods. In the compressor tab, compress NSP/XCI or decompress NSZ/XCZ; it needs prod.keys set up in the emulator. The tool is only downloaded the first time you use it.",
     showing: "Showing {shown} of {total}. Refine your search.",
@@ -444,7 +443,6 @@ const dict = {
     profileEmpty: "No profiles for this game.",
     installSelected: "Install selected",
     emulator: "Emulator",
-    installedNoticeRyu: "Installed. Toggle it in Ryujinx → right-click the game → Manage Mods",
     nszIntroOther:
       "NSZ and XCZ are compressed NSP and XCI files. {emu} may not open them: use Decompress to turn them back into NSP/XCI. Requires prod.keys set up in {emu}.",
     nszIntro:

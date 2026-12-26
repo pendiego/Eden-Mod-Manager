@@ -8,6 +8,7 @@ This guide covers setup, mod installation, supported archive layouts and common 
 - [Install a mod](#install-a-mod)
 - [Supported mod packages](#supported-mod-packages)
 - [Manage installed mods](#manage-installed-mods)
+- [Save backups](#save-backups)
 - [Smash Ultimate dependencies](#smash-ultimate-dependencies)
 - [Settings and data folders](#settings-and-data-folders)
 - [NSZ tools](#nsz-tools)
@@ -19,7 +20,7 @@ This guide covers setup, mod installation, supported archive layouts and common 
 2. Select a game from the list.
 3. If the app uses the wrong emulator folder, click **Change** and select the correct folder.
 4. Choose a mod source and install a mod.
-5. Enable the mod in the emulator under *Configure game → Add-Ons*.
+5. The mod is on after install. Use **Disable** in the Installed panel, with the emulator closed, to turn it off.
 
 The app reads the game list from the selected emulator. The **Play** button starts a game in that emulator.
 
@@ -35,7 +36,7 @@ Open the Repository tab and select a game. It combines the official database, Th
 
 Use search, source and game-version filters to find a mod.
 
-Click **Install**. Choose the variants you want when the installer asks. Then enable the mod under *Configure game → Add-Ons* in the emulator.
+Click **Install**. Choose the variants you want when the installer asks. The mod is on after install; use **Disable** in the Installed panel, with the emulator closed, to turn it off.
 
 ### From GameBanana
 
@@ -75,12 +76,23 @@ Some games need loaders or other tools that the app does not provide. Check the 
 
 ## Manage installed mods
 
-- Use the Installed panel to update or remove a mod.
+- Use the Installed panel to update or remove a mod. A warning badge means a newer file is available on the source. On GameBanana the author may have uploaded another variant; on the repository the files changed. Updating replaces the installed files in the same folder and keeps the on/off state. Repository mods installed before update detection existed only show the badge after they are installed again.
 - Select a mod variant when the installer asks which files to install.
 - Use the enable or disable control to change a mod without removing it.
+- Use **Profiles…** above the Installed list to save which mods are on under a name (for example Online or 60 FPS). Click a profile name to turn all other mods off and the saved ones on. A mod installed after a profile was saved is turned off when you apply that profile. Profiles only change mods installed by the app.
 - Review conflict notices when two mods contain the same game files.
 
-Close the emulator before you enable, disable or remove mods. Some emulators do not reload mod files while a game is running.
+Close the emulator before you enable, disable, update or remove mods. Some emulators do not reload mod files while a game is running. Profiles also need the emulator closed.
+
+## Save backups
+
+Click **Saves** in the game header, next to **Play**. The dialog lists the backups of that game's save and stores them next to the save folder as `<TID>_backup_<timestamp>`.
+
+- **Back up now** copies the current save. The emulator must be closed.
+- **Restore** copies the chosen backup over the current save. The current save, if it has files, becomes a new backup first, so the restore can be undone.
+- Backups created when you import a save archive appear in the same list.
+
+Removing a mod's save entry in the Installed panel does not delete the save files in the emulator.
 
 ## Smash Ultimate dependencies
 
@@ -140,7 +152,7 @@ Check that the selected emulator and data folder are correct. Make sure the game
 
 ### The mod installs but does not load
 
-Enable it in the emulator under *Configure game → Add-Ons*. Close the emulator before you change mod settings. For Smash Ultimate, also check the in-game ARCropolis Mod Manager.
+Enable it in the Installed panel with the emulator closed. Close the emulator before you change mod settings. For Smash Ultimate, also check the in-game ARCropolis Mod Manager.
 
 ### The archive has an unrecognized layout
 
