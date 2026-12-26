@@ -13,7 +13,6 @@ A native Rust desktop app for Windows, Linux and macOS. No web view, no account.
 
 [![build](https://img.shields.io/github/actions/workflow/status/pendiego/Eden-Mod-Manager/build.yml?style=flat-square&label=build&color=white)](https://github.com/pendiego/Eden-Mod-Manager/actions/workflows/build.yml)
 [![release](https://img.shields.io/github/v/release/pendiego/Eden-Mod-Manager?style=flat-square&color=white)](https://github.com/pendiego/Eden-Mod-Manager/releases/latest)
-[![downloads](https://img.shields.io/github/downloads/pendiego/Eden-Mod-Manager/total?style=flat-square&color=white)](https://github.com/pendiego/Eden-Mod-Manager/releases)
 [![license](https://img.shields.io/github/license/pendiego/Eden-Mod-Manager?style=flat-square&color=white)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-white?style=flat-square)](#download)
 
