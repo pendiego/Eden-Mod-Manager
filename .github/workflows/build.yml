@@ -5,68 +5,267 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  PACKAGER: "0.11.8"
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            bundles: nsis
-          - os: ubuntu-22.04
-            bundles: appimage,deb
-          - os: macos-latest # Apple Silicon; nsz não tem binário para Mac Intel
-            bundles: app,dmg
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
-        with: { workspaces: src-tauri }
-      - name: Dependências do Linux
-        if: runner.os == 'Linux'
+      - run: cargo install cargo-packager --version "$PACKAGER" --locked
+      - run: cargo test
+      - run: cargo check --features gallery
+      - name: Exe de diagnóstico (só para o teste de atualização)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libgtk-3-dev
-      - run: npm ci
-      - uses: tauri-apps/tauri-action@v0
+          cargo build --features trace
+          mkdir -p trace-bin && cp target/dev-fast/eden-mod-manager.exe trace-bin/
+      - run: cargo build
+      - name: O exe não depende do VC++ Redistributable
+        run: |
+          if grep -aqi 'VCRUNTIME140' target/dev-fast/eden-mod-manager.exe; then
+            echo "exe importa VCRUNTIME140.dll"; exit 1
+          fi
+      - run: cargo packager --profile dev-fast -f nsis
+      - name: Empacotar com os nomes da release
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          mkdir -p dist portable
+          cp target/dev-fast/*_x64-setup.exe "dist/Eden.Mod.Manager_${VERSION}_x64-setup.exe"
+          cp target/dev-fast/eden-mod-manager.exe portable/EdenModManager.exe
+          : > portable/portable
+          (cd portable && 7z a -tzip ../dist/EdenModManager-portable.zip EdenModManager.exe portable)
+      - name: Assinar e conferir com a chave do app
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
-          releaseName: Eden Mod Manager ${{ github.ref_name }}
-          generateReleaseNotes: true
-          args: --config src-tauri/tauri.updater.conf.json --bundles ${{ matrix.bundles }}
-      - name: Windows portátil (exe + arquivo "portable")
-        if: runner.os == 'Windows'
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for f in dist/*; do cargo packager signer sign "$f"; done
+          for f in dist/*.sig; do
+            EMM_VERIFY="$PWD/${f%.sig}" cargo test verify_release_file -- --ignored
+          done
+      - name: Instalar a 0.4.2 e atualizar com o instalador novo
         shell: pwsh
         run: |
-          New-Item -ItemType Directory "portable-EdenModManager" | Out-Null
-          Copy-Item src-tauri/target/release/eden-mod-manager.exe "portable-EdenModManager/EdenModManager.exe"
-          New-Item "portable-EdenModManager/portable" -ItemType File | Out-Null
-          Compress-Archive "portable-EdenModManager/*" "EdenModManager-portable.zip"
-          npx tauri signer sign -k "$env:TAURI_SIGNING_PRIVATE_KEY" -p "$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "EdenModManager-portable.zip"
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          $ErrorActionPreference = 'Stop'
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $old = Join-Path $env:RUNNER_TEMP 'old-setup.exe'
+          Invoke-WebRequest 'https://github.com/pendiego/Eden-Mod-Manager/releases/download/v0.4.2/Eden.Mod.Manager_0.4.2_x64-setup.exe' -OutFile $old
+          $op = Start-Process -FilePath $old -ArgumentList '/S' -PassThru
+          if (-not $op.WaitForExit(180000)) { throw 'old installer did not finish' }
+          if ($op.ExitCode -ne 0) { throw "old installer exit $($op.ExitCode)" }
+          $settingsDir = Join-Path $env:APPDATA 'dev.edenmodhub.app'
+          New-Item -ItemType Directory -Force -Path $settingsDir | Out-Null
+          $settingsFile = Join-Path $settingsDir 'settings.json'
+          Set-Content -Path $settingsFile -Value '{"emulator":"eden","dirs":{"eden":"C:\\probe"},"marker":"keep"}' -Encoding ascii
+          $new = (Resolve-Path "dist/Eden.Mod.Manager_${version}_x64-setup.exe").Path
+          $np = Start-Process -FilePath $new -ArgumentList '/P','/R','/UPDATE','/ARGS' -PassThru
+          if (-not $np.WaitForExit(180000)) { throw 'new installer did not finish' }
+          if ($np.ExitCode -ne 0) { throw "new installer exit $($np.ExitCode)" }
+          Start-Sleep -Seconds 5
+          $entries = @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'Eden Mod Manager' })
+          if ($entries.Count -ne 1) { throw "uninstall entries: $($entries.Count)" }
+          $props = Get-ItemProperty $entries[0].PSPath
+          if ($props.DisplayVersion -ne $version) { throw "DisplayVersion: $($props.DisplayVersion)" }
+          $installed = Join-Path $env:LOCALAPPDATA 'Eden Mod Manager\eden-mod-manager.exe'
+          if ((Get-FileHash $installed).Hash -ne (Get-FileHash target/dev-fast/eden-mod-manager.exe).Hash) { throw 'installed exe differs' }
+          if ((Get-Content $settingsFile -Raw) -notmatch 'keep') { throw 'settings.json changed' }
+          Get-Process eden-mod-manager -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Atualização pelo próprio app (NSIS)
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          INSTALLED="$(cygpath -u "$LOCALAPPDATA")/Eden Mod Manager/eden-mod-manager.exe"
+          cp trace-bin/eden-mod-manager.exe "$INSTALLED"
+          python .github/scripts/update_test.py "$(cygpath -w "$INSTALLED")" "dist/Eden.Mod.Manager_${VERSION}_x64-setup.exe" \
+            windows-x86_64-nsis "$(cygpath -w "$INSTALLED")" target/dev-fast/eden-mod-manager.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: eden-mod-manager-${{ matrix.os }}
-          path: |
-            src-tauri/target/release/bundle/*/*
-            EdenModManager-portable.zip
-            EdenModManager-portable.zip.sig
+          name: dist-windows
+          path: dist/*
 
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - name: Dependências (sem WebKit)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc g++ clang libfontconfig-dev libwayland-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libssl-dev libzstd-dev \
+            mesa-vulkan-drivers xvfb imagemagick libfuse2
+      - run: cargo install cargo-packager --version "$PACKAGER" --locked
+      - run: cargo test
+      - name: Exe de diagnóstico (só para o teste de atualização)
+        run: |
+          cargo build --features trace
+          mkdir -p trace-bin && cp target/dev-fast/eden-mod-manager trace-bin/
+      - run: cargo build
+      - name: AppImage (cargo-packager 0.11.8 copia AppRun como 0744; ajusta o cache e refaz) e deb
+        run: |
+          cargo packager --profile dev-fast -f appimage || true
+          chmod a+rx "$HOME/.cache/.cargo-packager/AppImage/AppRun-x86_64"
+          rm -rf target/dev-fast/.cargo-packager/appimage
+          cargo packager --profile dev-fast -f appimage,deb
+      - name: Empacotar com os nomes da release
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          mkdir -p dist
+          cp target/dev-fast/*.AppImage "dist/Eden.Mod.Manager_${VERSION}_amd64.AppImage"
+          cp target/dev-fast/*.deb "dist/Eden.Mod.Manager_${VERSION}_amd64.deb"
+          chmod a+rx dist/*.AppImage
+      - name: Assinar e conferir com a chave do app
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for f in dist/*; do cargo packager signer sign "$f"; done
+          for f in dist/*.sig; do
+            EMM_VERIFY="$PWD/${f%.sig}" cargo test verify_release_file -- --ignored
+          done
+      - name: deb instala, sem biblioteca faltando nem WebKit
+        run: |
+          echo "donos das bibliotecas ligadas:"
+          for lib in $(readelf -d target/dev-fast/eden-mod-manager | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+            dpkg -S "*/$lib" | head -1
+          done
+          sudo apt-get install -y "./$(ls dist/*.deb)"
+          BIN=$(command -v eden-mod-manager)
+          ldd "$BIN" | tee ldd.txt
+          if grep -qiE 'not found|webkit|javascriptcore' ldd.txt; then exit 1; fi
+      - name: Abre no Xvfb e se atualiza (AppImage)
+        # Sem exigência de imagem: no Xvfb e no Xorg dummy a janela sai preta; o desenho no Linux não está comprovado.
+        run: |
+          export DISPLAY=:99 XDG_RUNTIME_DIR=/tmp/xdg LIBGL_ALWAYS_SOFTWARE=1
+          mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+          Xvfb :99 -screen 0 1400x900x24 &
+          sleep 2
+          APPIMG=$(ls "$PWD"/dist/*.AppImage)
+          "$APPIMG" > app.log 2>&1 &
+          APP=$!
+          sleep 20
+          kill -0 $APP || { cat app.log; exit 1; }
+          kill $APP || true
+          pkill -f eden-mod-manager_ || true
+          echo old > /tmp/old.AppImage && chmod 751 /tmp/old.AppImage
+          APPIMAGE=/tmp/old.AppImage python3 .github/scripts/update_test.py \
+            "$PWD/trace-bin/eden-mod-manager" "$APPIMG" linux-x86_64-appimage /tmp/old.AppImage "$APPIMG"
+          test "$(stat -c %a /tmp/old.AppImage)" = 751
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: dist/*
+
+  macos:
+    runs-on: macos-latest # Apple Silicon; nsz não tem binário para Mac Intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - run: cargo install cargo-packager --version "$PACKAGER" --locked
+      - run: cargo test
+      - name: Exe de diagnóstico (só para o teste de atualização)
+        run: |
+          cargo build --features trace
+          mkdir -p trace-bin && cp target/dev-fast/eden-mod-manager trace-bin/
+      - run: cargo build
+      - run: cargo packager --profile dev-fast -f app,dmg
+      - name: Empacotar com os nomes da release
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          mkdir -p dist
+          cp target/dev-fast/*.dmg "dist/Eden.Mod.Manager_${VERSION}_aarch64.dmg"
+          tar -czf dist/Eden.Mod.Manager_aarch64.app.tar.gz -C target/dev-fast "Eden Mod Manager.app"
+      - name: Assinar e conferir com a chave do app
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          f=dist/Eden.Mod.Manager_aarch64.app.tar.gz
+          cargo packager signer sign "$f"
+          EMM_VERIFY="$PWD/$f" cargo test verify_release_file -- --ignored
+      - name: Abre o .app e se atualiza numa cópia
+        run: |
+          APP="target/dev-fast/Eden Mod Manager.app"
+          "$APP/Contents/MacOS/eden-mod-manager" > app.log 2>&1 &
+          PID=$!
+          sleep 20
+          kill -0 $PID || { cat app.log; exit 1; }
+          screencapture -x screen.png || true
+          kill $PID
+          mkdir -p /tmp/upd && cp -R "$APP" /tmp/upd/
+          COPY="/tmp/upd/Eden Mod Manager.app/Contents/MacOS/eden-mod-manager"
+          cp trace-bin/eden-mod-manager "$COPY"
+          python3 .github/scripts/update_test.py "$COPY" dist/Eden.Mod.Manager_aarch64.app.tar.gz \
+            darwin-aarch64-app "$COPY" "$APP/Contents/MacOS/eden-mod-manager"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-screen
+          path: screen.png
           if-no-files-found: ignore
-      - name: Anexar portátil à Release
-        if: startsWith(github.ref, 'refs/tags/v') && runner.os == 'Windows'
-        shell: pwsh
-        run: gh release upload "$env:GITHUB_REF_NAME" EdenModManager-portable.zip EdenModManager-portable.zip.sig --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: dist/*
+
+  release:
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: latest.json
+        run: |
+          python3 - <<'PY'
+          import datetime, json, re
+          version = re.search(r'^version = "(.+)"', open("Cargo.toml").read(), re.M).group(1)
+          base = f"https://github.com/pendiego/Eden-Mod-Manager/releases/download/v{version}/"
+          def asset(name):
+              return {"url": base + name, "signature": open(f"dist/{name}.sig").read()}
+          setup = asset(f"Eden.Mod.Manager_{version}_x64-setup.exe")
+          appimage = asset(f"Eden.Mod.Manager_{version}_amd64.AppImage")
+          app = asset("Eden.Mod.Manager_aarch64.app.tar.gz")
+          manifest = {
+              "version": version,
+              "notes": "",
+              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": {
+                  "windows-x86_64": setup,
+                  "windows-x86_64-nsis": setup,
+                  "windows-x86_64-portable": asset("EdenModManager-portable.zip"),
+                  "linux-x86_64": appimage,
+                  "linux-x86_64-appimage": appimage,
+                  "linux-x86_64-deb": asset(f"Eden.Mod.Manager_{version}_amd64.deb"),
+                  "darwin-aarch64": app,
+                  "darwin-aarch64-app": app,
+              },
+          }
+          json.dump(manifest, open("dist/latest.json", "w"), indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: latest-json
+          path: dist/latest.json
+      - name: Publicar a Release (só em tag)
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          gh release create "$GITHUB_REF_NAME" --generate-notes --title "Eden Mod Manager $GITHUB_REF_NAME" dist/*

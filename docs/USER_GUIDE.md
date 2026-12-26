@@ -15,11 +15,15 @@ This guide covers setup, mod installation, supported archive layouts and common 
 
 ## First start
 
-1. Select Eden, yuzu or Ryujinx at the top of the app.
-2. Select a game from the list.
-3. If the app uses the wrong emulator folder, click **Change** and select the correct folder.
-4. Choose a mod source and install a mod.
-5. Enable the mod in the emulator under *Configure game → Add-Ons*.
+On the first launch, a short wizard opens in the app window:
+
+1. Choose the interface language (Portuguese or English). You can change it later in Settings.
+2. Pick the emulator you play: Eden, yuzu or Ryujinx. The app looks for each emulator's data folder on this computer and shows how many games it found. If a folder is wrong or missing, click **Change…** and pick the right folder.
+3. Continue to a short summary of how to install a mod.
+
+Use **Skip** or Escape to close the wizard; you can reopen it from the app menu (the logo at the top left) under **Guide**.
+
+When the app opens, select a game from the list, choose a mod source and install a mod, then enable it in the emulator under *Configure game → Add-Ons*. If the app uses the wrong emulator folder, click **Change** at the top of the window and select the correct folder.
 
 The app reads the game list from the selected emulator. The **Play** button starts a game in that emulator.
 
@@ -114,6 +118,8 @@ For other games, the app can install Skyline when a mod includes `romfs/skyline/
 Click the app icon at the top left to open Settings, the in-app Guide or the update command. The interface supports English and Portuguese.
 
 Settings include emulator folders, cache, NSZ tools and update preferences. The app checks for updates on launch by default. You can disable this check in Settings.
+
+When you upgrade from an older version, the interface preferences (language, window transparency, automatic update check, GameBanana filters and the first-run guide state) reset to their defaults once, because they are now stored in the app's configuration file instead of the old interface storage. Emulator folders, installed mods and the cache are kept.
 
 Default data folders:
 
