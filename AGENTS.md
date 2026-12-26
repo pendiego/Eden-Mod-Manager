@@ -8,7 +8,7 @@ The old name survives only for compatibility with installed copies: the bundle `
 
 | Path | What lives there |
 |---|---|
-| `Cargo.toml` | Version, features (`driver`, `trace`), `gpui-kit`/`gpui-fast`, `[profile.dev-fast]`, packager metadata (`identifier`, icons, NSIS, deb depends) |
+| `Cargo.toml` | Version, features (`driver`, `gallery`, `trace`), `gpui-kit`/`gpui-fast`, `[profile.dev-fast]`, packager metadata (`identifier`, icons, NSIS, deb depends) |
 | `build.rs` | Windows only: embeds `icons/icon.ico` and ProductName through `winresource`. The manifest comes from `gpui-fast-windows` |
 | `.cargo/config.toml` | Default build profile `dev-fast`; `crt-static` on Windows so the exe does not import `VCRUNTIME140.dll` |
 | `src/main.rs` | Entry point (`windows_subsystem`), window options, fonts, HTTP client, prefs, background cleanup, first frame |
@@ -19,14 +19,17 @@ The old name survives only for compatibility with installed copies: the bundle `
 | `src/http.rs` | `reqwest` client for `img()` (same user agent as the backend, no cache layer) |
 | `src/ui/mod.rs` | `View` (single UI state entity), rail, top bar, toasts, event loop, zoom, `back`/`block` helpers |
 | `src/ui/model.rs` | Pure UI functions and their tests: formatting, URLs, repo filters, GameBanana, NSZ groups |
-| `src/ui/theme.rs` | `Pal` light/dark, Mica, fonts, `u()` rems, `apply`, zoom |
-| `src/ui/widgets.rs` | `btn`, `seg`, `search_box`, `badge`, panel, icons; Mica/tooltip helpers |
+| `src/ui/theme.rs` | `Pal` light/dark, design tokens (`font`, `sp`, `radius`, `dim`), Mica, fonts, `u()` rems, `apply`, zoom, contrast test |
+| `src/ui/widgets.rs` | `btn`, `seg`, `search_box`, `check`, `badge`, `count`, `tag`, `stat`, `flag`, `panel`, `panel_slice`, `notice`, `progress_track`, `avatar`, `empty_state`, `step_number`, icons, tooltip helpers |
 | `src/ui/images.rs` | `Thumbs`: bounded thumbnail `ImageCache` (128 entries), cleared on game change |
 | `src/ui/mods.rs` | Mods tab: emulator, catalog, games, virtual detail list, repository, install/enable/remove, Play |
 | `src/ui/gb.rs` | GameBanana view: loading per game, filters, categories, ranking, cards |
-| `src/ui/dialogs.rs` | Logo menu and modals (Choose, Save, Remove, GbMod, Guide, Dependencies, Update) |
+| `src/ui/dialogs.rs` | Logo menu and modals (Choose, Save, Remove, GbMod, Dependencies, Update) |
+| `src/ui/onboarding.rs` | First-run wizard (Welcome, Emulator, Ready); reopened by "Guide" in the logo menu. Scans all three emulators read-only (`app::count_games`) |
+| `src/ui/gallery.rs` | Dev-only component gallery behind `--features gallery`, opened as a second window "Design system" |
 | `src/ui/settings.rs` | Settings modal sections |
 | `src/ui/nsz.rs` | NSZ tab: game files, compression, verification, log |
+| `DESIGN.md` | Design system reference: principles, color table, type, spacing, components, states, accessibility, copy |
 | `src/emu.rs` | Emulator detection, data folders, game list |
 | `src/catalog.rs` | Mod catalogs (official, TheBoy181, Wiki), cache, covers. Defines `UA` and `HTTP`/`HTTP_JSON` |
 | `src/pack.rs` | PT-BR translation pack: one release `.zip` read by HTTP Range (list from the central directory, extract only one TID). GitHub's CDN rejects suffix ranges (`bytes=-N`) with 501 |
@@ -53,6 +56,8 @@ cargo test
 cargo build --features trace                      # diagnostic exe (marks, stderr log, update overrides)
 cargo test --features driver                      # headless window tests
 GPUI_KIT_DRIVER=stdin cargo run --features driver # drive the real window from stdin
+cargo run --features gallery                      # opens the app plus the "Design system" gallery window
+cargo check --features gallery                    # CI check for the gallery
 cargo packager --profile dev-fast -f nsis         # packaging (cargo-packager 0.11.8, as in CI)
 ```
 
@@ -67,11 +72,11 @@ Run `cargo test` after code changes. Shell is bash on Windows; use `powershell.e
 - **All paths go through `app_dir(app, Dir::...)`** so portable mode works. Never call `dirs::*` directly for app data.
 - **HTTP**: send `User-Agent: catalog::UA`. Downloads go through `install::download` so `Event::Download` progress keeps working. `catalog::HTTP` has gzip off on purpose (downloads and Range reads need exact bytes); JSON APIs use `catalog::HTTP_JSON`, which negotiates gzip.
 - **Icons** come from `gpui_kit::assets::IconName`. Help, update and trash are inline SVG paths in `src/ui/widgets.rs` (taken from the old `ICON` strokes). The logo is `assets/logo.png` via `include_bytes!`.
-- **Measurements and fonts use `u(n)`** (`Rems`, `n / 14`), so the window zoom (`ctrl-=`, `ctrl--`, `ctrl-0`; `cmd` on macOS) scales everything. `Theme.font_size` is the window `rem`.
+- **No raw font, radius, spacing or color values in `src/ui`; add a token or a widget and show it in the gallery.** Tokens live in `theme::{font, sp, radius, dim}` and colors in `Pal` (see `DESIGN.md`); measurements use `u(n)` (`Rems`, `n / 14`), so the window zoom (`ctrl-=`, `ctrl--`, `ctrl-0`; `cmd` on macOS) scales everything. `Theme.font_size` is the window `rem`. Text contrast is covered by `ui::theme::tests::text_colors_meet_contrast`; do not lower its limits.
 - **Theme**: `Pal` holds the light and dark colors; `pal(dark, mica)` sets the alphas; with Mica the window background is transparent and `window.set_background_appearance` is updated. Mica is available on Windows build >= 22621 (`windows_version::OsVersion`). `tokens.background` stays transparent. `cx.observe_window_appearance` reapplies the theme when the system changes.
 - **`Dir::Cache` is not a private folder.** On Windows it is `%LOCALAPPDATA%\dev.edenmodhub.app`; `prefs::cache_items` lists only what the app owns (`catalog.json`, `covers/`) plus the legacy `EBWebView` folder; never `remove_dir_all` the whole directory.
 - **UI preferences** (`lang`, `mica`, `autoUpdate`, `guideSeen`, `gbAll`, `hideNsfw`, `fwOkDismissed`) live in `prefs.json` in `Dir::Config`, not in `settings.json`. Defaults: `mica`, `autoUpdate` and `hideNsfw` on; the rest off; `lang: None` follows the system locale (`pt*` -> Portuguese). Missing, invalid or partial files use defaults. Writes use `.tmp` + rename and report `"Falha ao salvar preferências: "` / `"Failed to save preferences: "`. Users upgrading from the old interface lose these once (old values were in browser local storage).
-- **The logo button** at the top of the rail opens the menu (Settings, Guide, Check for updates); Settings, Guide and Update are dialogs (`ModalKind`). Escape/outside click on Choose/Save cancels the pending install.
+- **The logo button** at the top of the rail opens the menu (Settings, Guide, Check for updates). Settings and Update are dialogs (`ModalKind`); Guide opens the full-window onboarding wizard (`onboarding.rs`, disabled while busy). Escape closes the wizard and marks `guideSeen`; "Skip" does the same. Escape/outside click on Choose/Save cancels the pending install.
 - **Thumbnails**: every `img(url)` uses `.image_cache(&self.thumbs)`; the cache keeps at most 128 entries and drops the least recently used with `cx.drop_image`.
 - Code comments are in Portuguese; the README and `AGENTS.md` are in English.
 - **Screenshots and README follow the UI.** Any change that alters what a screen looks like (layout, new tab or dialog, copy, window size) must refresh the affected `docs/screenshots/*.png` and the README text in the same PR. Capture in English at the default window size (1440x880 on Windows, 1100x720 elsewhere), with the user name masked as `user`, through the gpui-kit driver (`cargo run --features driver` with `GPUI_KIT_DRIVER=stdin`; commands such as `screenshot <path>`, `click`, `key`, `wait`; `GPUI_KIT_DRIVER_SIZE=` can fix a size). Uninstall anything installed for the shot and clear the scratch data afterwards.
@@ -97,7 +102,7 @@ A file named `portable` next to the exe makes `portable_dir()` return the exe fo
 
 Jobs run in order: `windows`, `linux`, `macos`, then `release` (`needs` all three). Each platform job runs `cargo test`, builds the `trace` binary into `trace-bin/` (reuses the same `target`), runs `cargo build`, packages with `cargo-packager` 0.11.8 (`--profile dev-fast`), renames the files to the names above, signs them, verifies each signature with `EMM_VERIFY=<file> cargo test verify_release_file -- --ignored`, and runs the update tests using `.github/scripts/update_test.py` (a local HTTP server with a throwaway key, `EMM_UPDATE_ENDPOINT`, `EMM_UPDATE_PUBKEY`, `EMM_UPDATE_NOW=1`, `SPIKE_LOG=1`).
 
-- **windows**: also checks the exe does not import `VCRUNTIME140.dll`; installs v0.4.2 and upgrades it with the new NSIS installer (`/P /R /UPDATE /ARGS`), checking one uninstall entry, the new version, the installed exe and that `settings.json` is preserved; tests the in-app NSIS update path.
+- **windows**: runs `cargo check --features gallery` after `cargo test`; also checks the exe does not import `VCRUNTIME140.dll`; installs v0.4.2 and upgrades it with the new NSIS installer (`/P /R /UPDATE /ARGS`), checking one uninstall entry, the new version, the installed exe and that `settings.json` is preserved; tests the in-app NSIS update path.
 - **linux**: checks the deb installs and `ldd` has no `not found`; builds the AppImage (workaround for the AppRun permission bit, as in the CI script); opens the AppImage under Xvfb and requires the process to stay alive; tests the AppImage self-replace preserving the file mode.
 - **macos**: opens the `.app` and requires it alive after 20 s, captures a screenshot artifact, and tests the update on a copy of the `.app`.
 - **release**: builds `latest.json` from the downloaded `dist-*` artifacts and uploads it; only on a `v*` tag does it create the GitHub release with all `dist/*` files.

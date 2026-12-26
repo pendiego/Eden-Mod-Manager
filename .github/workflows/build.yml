@@ -22,6 +22,7 @@ jobs:
       - uses: swatinem/rust-cache@v2
       - run: cargo install cargo-packager --version "$PACKAGER" --locked
       - run: cargo test
+      - run: cargo check --features gallery
       - name: Exe de diagnóstico (só para o teste de atualização)
         run: |
           cargo build --features trace

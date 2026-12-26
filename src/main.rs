@@ -84,5 +84,17 @@ fn main() {
             cx.new(|cx| ui::View::new(handle, events, prefs, window, cx))
         })
         .detach_and_log_err(cx);
+        #[cfg(feature = "gallery")]
+        {
+            let mut opts = window_options(false, cx);
+            opts.window_bounds = Some(WindowBounds::centered(None, size(px(1100.), px(800.)), cx));
+            opts.focus = false;
+            opts.app_id = Some("eden-mod-manager-gallery".into());
+            gpui_kit::open_window(opts, cx, move |window, cx| {
+                window.set_window_title("Design system");
+                cx.new(|cx| ui::gallery::Gallery::new(window, cx))
+            })
+            .detach_and_log_err(cx);
+        }
     });
 }
