@@ -1,21 +1,63 @@
-//! Paleta clara e escura, tema do kit, fontes e zoom.
+//! Paleta clara e escura, tokens de medida, tema do kit, fontes e zoom.
 
 use std::borrow::Cow;
 
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::{App, BoxShadow, Hsla, Rems, Window, WindowAppearance, WindowBackgroundAppearance, point, px, rems, rgb};
 
-/// Corpo de texto em pixels com zoom 1; é também o `rem` da janela.
-const BASE: f32 = 14.;
+/// Tamanhos de fonte em pixels com zoom 1. Usar como `u(font::MD)`.
+pub(crate) mod font {
+    pub(crate) const XS: f32 = 11.;
+    pub(crate) const SM: f32 = 12.;
+    pub(crate) const MD: f32 = 13.;
+    /// Corpo de texto; é também o `rem` da janela.
+    pub(crate) const BASE: f32 = 14.;
+    pub(crate) const LG: f32 = 16.;
+    pub(crate) const XL: f32 = 22.;
+}
+
+/// Espaços em pixels com zoom 1. Usar como `u(sp::MD)`.
+pub(crate) mod sp {
+    pub(crate) const XXS: f32 = 2.;
+    pub(crate) const XS: f32 = 4.;
+    pub(crate) const SM: f32 = 6.;
+    pub(crate) const MD: f32 = 8.;
+    pub(crate) const LG: f32 = 12.;
+    pub(crate) const XL: f32 = 16.;
+    pub(crate) const XXL: f32 = 20.;
+    pub(crate) const PAGE: f32 = 28.;
+}
+
+/// Raios de canto em pixels com zoom 1. Pílula = `.rounded_full()`.
+pub(crate) mod radius {
+    pub(crate) const SM: f32 = 4.;
+    pub(crate) const MD: f32 = 8.;
+    pub(crate) const LG: f32 = 12.;
+}
+
+/// Medidas fixas de peças em pixels com zoom 1.
+pub(crate) mod dim {
+    pub(crate) const SEGMENT: f32 = 26.;
+    /// Altura de botão, busca e segmento.
+    pub(crate) const CONTROL: f32 = SEGMENT + 2. * super::sp::XXS + 2.;
+    pub(crate) const ICON_BTN: f32 = 24.;
+    pub(crate) const RAIL_BTN: f32 = 38.;
+    pub(crate) const ICON_SM: f32 = 12.;
+    pub(crate) const ICON: f32 = 16.;
+    pub(crate) const ICON_LG: f32 = 28.;
+    pub(crate) const AVATAR: f32 = 36.;
+    pub(crate) const RAIL: f32 = 56.;
+    pub(crate) const SIDEBAR: f32 = 300.;
+}
 
 /// Medida em pixels que acompanha o zoom. Usar em toda medida e fonte.
 pub(crate) fn u(n: f32) -> Rems {
-    rems(n / BASE)
+    rems(n / font::BASE)
 }
 
 /// Zoom atual, para as poucas APIs do kit que só aceitam `Pixels`.
 pub(crate) fn zoom(cx: &App) -> f32 {
-    f32::from(cx.theme().font_size) / BASE
+    f32::from(cx.theme().font_size) / font::BASE
 }
 
 #[derive(Clone, Copy)]
@@ -49,6 +91,13 @@ pub(crate) struct Pal {
     pub(crate) warn_fg: Hsla,
     pub(crate) warn_bg: Hsla,
     pub(crate) warn_border: Hsla,
+    /// Selos sobre imagens: não dependem do tema.
+    pub(crate) flag_ok: Hsla,
+    pub(crate) flag_warn: Hsla,
+    pub(crate) flag_danger: Hsla,
+    pub(crate) on_flag: Hsla,
+    /// Véu sobre imagens (progresso do cartão); não depende do tema.
+    pub(crate) scrim: Hsla,
 }
 
 /// Cor `0xRRGGBB` com alfa.
@@ -64,7 +113,13 @@ pub(crate) fn clear() -> Hsla {
 
 pub(crate) fn pal(dark: bool, mica: bool) -> Pal {
     let hx = |h| rgba(h, 1.);
-    let warn = (hx(0xe09a1a), rgba(0xf5a623, 0.12), rgba(0xf5a623, 0.45));
+    let warn_bg = rgba(0xf5a623, 0.12);
+    let warn_border = rgba(0xf5a623, 0.45);
+    let flag_ok = hx(0x15803d);
+    let flag_warn = hx(0xb45309);
+    let flag_danger = hx(0xb91c1c);
+    let on_flag = hx(0xffffff);
+    let scrim = rgba(0, 0.4);
     if dark {
         let w = |a| rgba(0xffffff, a);
         Pal {
@@ -93,9 +148,14 @@ pub(crate) fn pal(dark: bool, mica: bool) -> Pal {
             toast: hx(0x18191d),
             backdrop: rgba(0, 0.45),
             scroll: w(0.16),
-            warn_fg: warn.0,
-            warn_bg: warn.1,
-            warn_border: warn.2,
+            warn_fg: hx(0xe09a1a),
+            warn_bg,
+            warn_border,
+            flag_ok,
+            flag_warn,
+            flag_danger,
+            on_flag,
+            scrim,
         }
     } else {
         let w = |a| rgba(0xffffff, a);
@@ -126,9 +186,14 @@ pub(crate) fn pal(dark: bool, mica: bool) -> Pal {
             toast: hx(0xffffff),
             backdrop: k(0.25),
             scroll: k(0.18),
-            warn_fg: warn.0,
-            warn_bg: warn.1,
-            warn_border: warn.2,
+            warn_fg: hx(0x7a4f00),
+            warn_bg,
+            warn_border,
+            flag_ok,
+            flag_warn,
+            flag_danger,
+            on_flag,
+            scrim,
         }
     }
 }
@@ -166,10 +231,10 @@ pub(crate) fn apply(p: &Pal, zoom: f32, cx: &mut App) {
     Theme::change(if p.dark { ThemeMode::Dark } else { ThemeMode::Light }, None::<&mut Window>, cx);
     Theme::update(cx, |theme| {
         theme.font_family = "Geist".into();
-        theme.font_size = px(BASE * zoom);
-        theme.mono_font_size = px(12. * zoom);
-        theme.radius = px(8. * zoom);
-        theme.radius_lg = px(16. * zoom);
+        theme.font_size = px(font::BASE * zoom);
+        theme.mono_font_size = px(font::SM * zoom);
+        theme.radius = px(radius::MD * zoom);
+        theme.radius_lg = px(radius::LG * zoom);
         let c = &mut theme.colors;
         c.foreground = p.fg;
         c.muted = p.ghost;
@@ -211,7 +276,76 @@ pub(crate) fn register_fonts(cx: &mut App) {
             Cow::Borrowed(include_bytes!("../../assets/fonts/Geist-Regular.ttf").as_slice()),
             Cow::Borrowed(include_bytes!("../../assets/fonts/Geist-Medium.ttf").as_slice()),
             Cow::Borrowed(include_bytes!("../../assets/fonts/Geist-SemiBold.ttf").as_slice()),
-            Cow::Borrowed(include_bytes!("../../assets/fonts/Geist-Bold.ttf").as_slice()),
         ])
         .expect("Geist fonts");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::Rgba;
+
+    /// Compõe `fg` (com alfa) sobre um fundo opaco.
+    fn over(fg: Hsla, bg: Rgba) -> Rgba {
+        let c = fg.to_rgb();
+        let a = c.a;
+        Rgba { r: c.r * a + bg.r * (1. - a), g: c.g * a + bg.g * (1. - a), b: c.b * a + bg.b * (1. - a), a: 1. }
+    }
+
+    fn lin(c: f32) -> f32 {
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    }
+
+    fn lum(c: Rgba) -> f32 {
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    }
+
+    fn contrast(a: Rgba, b: Rgba) -> f32 {
+        let (x, y) = (lum(a), lum(b));
+        let (hi, lo) = if x > y { (x, y) } else { (y, x) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    #[test]
+    fn text_colors_meet_contrast() {
+        const TEXT: f32 = 4.5;
+        const GRAPHIC: f32 = 3.;
+        for dark in [true, false] {
+            let p = pal(dark, false);
+            let base = p.base.to_rgb();
+            assert_eq!(base.a, 1., "base tem de ser opaco sem Mica");
+            let panel = over(p.panel, base);
+            let toast = over(p.toast, base);
+            let ghost = over(p.ghost, panel);
+            let sel = over(p.sel, base);
+            let warn_bg = over(p.warn_bg, base);
+            let warn_bg_toast = over(p.warn_bg, toast);
+            let warn_badge = over(p.warn_fg.opacity(0.18), panel);
+            let ok_bg = over(p.ok_bg, base);
+            let ok_bg_toast = over(p.ok_bg, toast);
+
+            let check = |what: &str, fg: Hsla, bg: Rgba, min: f32| {
+                let c = contrast(over(fg, bg), bg);
+                assert!(c >= min, "{what}: {c:.2} < {min} (dark={dark})");
+            };
+            for (n, s) in [("base", base), ("panel", panel), ("toast", toast), ("ghost", ghost), ("sel", sel)] {
+                for (f, c) in [("fg", p.fg), ("fg_soft", p.fg_soft), ("muted", p.muted), ("danger", p.danger)] {
+                    check(&format!("{f} on {n}"), c, s, TEXT);
+                }
+            }
+            for (n, s) in [("base", base), ("panel", panel), ("toast", toast)] {
+                check(&format!("ok on {n}"), p.ok, s, TEXT);
+                check(&format!("warn_fg on {n}"), p.warn_fg, s, TEXT);
+            }
+            check("warn_fg on warn_bg", p.warn_fg, warn_bg, TEXT);
+            check("warn_fg on warn_bg/toast", p.warn_fg, warn_bg_toast, TEXT);
+            check("warn_fg on warn badge", p.warn_fg, warn_badge, TEXT);
+            check("on_primary on primary", p.on_primary, over(p.primary, base), TEXT);
+            for (n, f) in [("ok", p.flag_ok), ("warn", p.flag_warn), ("danger", p.flag_danger)] {
+                check(&format!("on_flag on flag_{n}"), p.on_flag, over(f, base), TEXT);
+            }
+            check("ok on ok_bg", p.ok, ok_bg, GRAPHIC);
+            check("ok on ok_bg/toast", p.ok, ok_bg_toast, GRAPHIC);
+        }
+    }
 }

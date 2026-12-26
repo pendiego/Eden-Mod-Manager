@@ -6,9 +6,9 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
-use super::dialogs::{ModalKind, actions, body, check, heading, middle_height, scroll};
-use super::theme::{Pal, u};
-use super::widgets::{BtnExt as _, Kind, btn, seg, seg_btn, small, tip};
+use super::dialogs::{ModalKind, actions, body, heading, middle_height, scroll};
+use super::theme::{Pal, font, sp, u};
+use super::widgets::{BtnExt as _, Kind, btn, check, seg, seg_btn, small, tip};
 use super::{View, block, model, run};
 use crate::app::{self, AppHandle, EmuDir};
 use crate::i18n::{self, K, Lang};
@@ -97,7 +97,7 @@ impl View {
             div()
                 .flex()
                 .items_center()
-                .gap(u(10.))
+                .gap(u(sp::MD))
                 .child(div().flex_none().w(u(64.)).font_weight(FontWeight::SEMIBOLD).child(name))
                 .child(
                     small(path.clone(), p.muted)
@@ -152,7 +152,7 @@ impl View {
             )),
             Some((
                 self.t(K::SetFolders),
-                column().child(div().w_full().flex().flex_col().gap(u(8.)).children(dirs)),
+                column().child(div().w_full().flex().flex_col().gap(u(sp::MD)).children(dirs)),
             )),
             Some((
                 self.t(K::SetCatalog),
@@ -212,15 +212,15 @@ impl View {
         let rows = rows.into_iter().flatten().enumerate().map(|(ix, (head, controls))| {
             div()
                 .flex()
-                .gap(u(16.))
-                .py(u(14.))
+                .gap(u(sp::XL))
+                .py(u(sp::LG))
                 .when(ix > 0, |d| d.border_t_1().border_color(p.border_soft))
                 .child(
                     div()
                         .flex_none()
                         .w(u(150.))
-                        .pt(u(4.))
-                        .text_size(u(13.))
+                        .pt(u(sp::XS))
+                        .text_size(u(font::MD))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.fg_soft)
                         .child(head),
@@ -237,12 +237,12 @@ impl View {
             .child(heading(title))
             .child(
                 scroll("settings-body", middle_height(0.86, window, cx))
-                    .mt(u(8.))
+                    .mt(u(sp::MD))
                     .child(div().flex().flex_col().children(rows)),
             )
             .child(
                 actions()
-                    .mt(u(16.))
+                    .mt(u(sp::XL))
                     .child(div().flex_1().min_w_0().children(status))
                     .child(self.close_btn("set-close", Kind::Primary, K::SetClose, ModalKind::Settings, p, cx)),
             )
@@ -252,9 +252,9 @@ impl View {
 
 /// Coluna da direita de uma seção.
 fn column() -> Div {
-    div().flex_1().min_w_0().flex().flex_col().items_start().gap(u(8.))
+    div().flex_1().min_w_0().flex().flex_col().items_start().gap(u(sp::MD))
 }
 
 fn buttons() -> Div {
-    div().flex().flex_wrap().gap(u(8.))
+    div().flex().flex_wrap().gap(u(sp::MD))
 }

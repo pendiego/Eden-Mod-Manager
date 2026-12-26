@@ -15,9 +15,10 @@ use gpui_kit::{
 
 use super::model::{self, GbFilter, Sort};
 use super::mods::{GbStatusKind, Pane, Row, panel_head, panel_text};
-use super::theme::{Pal, rgba, u};
+use super::theme::{Pal, font, radius, sp, u};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, btn, count, icon, panel_slice, progress_track, seg, seg_btn, spinner, tip,
+    BtnExt as _, Ico, Kind, btn, count, flag, icon, panel_slice, progress_track, seg, seg_btn, spinner, stat, tag,
+    tip,
 };
 use super::{View, back, confirm};
 use crate::gamebanana::{self, GbMod, GbMore};
@@ -259,7 +260,7 @@ impl View {
     pub(super) fn render_gb_head(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let mode = |id, k, on: bool| {
             seg_btn(id, self.t(k), self.prefs.gb_all == on, p, cx)
-                .px(u(10.))
+                .px(u(sp::LG))
                 .on_click(cx.listener(move |v, _, window, cx| v.set_gb_all(on, window, cx)))
         };
         panel_slice(true, false, p).child(
@@ -288,7 +289,7 @@ impl View {
             )
         };
         panel_slice(false, false, p).child(
-            div().flex().px(u(14.)).pt(u(12.)).child(
+            div().flex().px(u(sp::XL)).pt(u(sp::LG)).child(
                 seg("gb-cats", self.t(K::GbCategories), p)
                     .flex_shrink(1.)
                     .min_w_0()
@@ -301,17 +302,17 @@ impl View {
 
     pub(super) fn render_gb_status(&self, kind: GbStatusKind, cols: usize, p: &Pal, cx: &mut Context<Self>) -> Div {
         // `max_w_full`: o endereço no erro de rede não tem espaços e passaria do painel
-        let line = |text: String| panel_text(div().max_w_full().child(text), p).flex().flex_wrap().items_center().gap(u(8.));
+        let line = |text: String| panel_text(div().max_w_full().child(text), p).flex().flex_wrap().items_center().gap(u(sp::MD));
         let body: AnyElement = match kind {
             GbStatusKind::Loading => {
                 let text = self.t(if self.prefs.gb_all { K::GbLoadingAll } else { K::GbLoading });
                 let cards = (0..SKELETONS.div_ceil(cols)).map(|row| {
                     let slots = row * cols..(row + 1) * cols;
-                    div().flex().gap(u(14.)).children(slots.map(|n| {
+                    div().flex().gap(u(sp::LG)).children(slots.map(|n| {
                         div()
                             .flex_1()
                             .h(u(238.))
-                            .rounded(u(10.))
+                            .rounded(u(radius::MD))
                             .when(n < SKELETONS, |d| d.bg(p.ghost))
                     }))
                 });
@@ -320,15 +321,15 @@ impl View {
                         div()
                             .flex()
                             .items_center()
-                            .gap(u(8.))
-                            .px(u(16.))
-                            .py(u(14.))
+                            .gap(u(sp::MD))
+                            .px(u(sp::XL))
+                            .py(u(sp::LG))
                             .text_color(p.muted)
                             .child(spinner(12., cx))
                             .child(text),
                     )
                     .child(
-                        div().flex().flex_col().gap(u(14.)).p(u(14.)).children(cards).with_animation(
+                        div().flex().flex_col().gap(u(sp::LG)).p(u(sp::XL)).children(cards).with_animation(
                             "gb-skeleton",
                             Animation::new(Duration::from_millis(1200)).repeat(),
                             |d, t| d.opacity(1. - 0.55 * (1. - (2. * t - 1.).abs())),
@@ -378,8 +379,8 @@ impl View {
 
     pub(super) fn render_gb_more(&self, more: bool, p: &Pal, cx: &mut Context<Self>) -> Div {
         let left = self.gb.visible.len().saturating_sub(self.gb.shown).to_string();
-        panel_slice(false, true, p).flex().justify_center().pt(u(14.)).when(more, |d| {
-            d.pt(u(8.)).pb(u(12.)).child(
+        panel_slice(false, true, p).flex().justify_center().pt(u(sp::LG)).when(more, |d| {
+            d.pt(u(sp::MD)).pb(u(sp::LG)).child(
                 btn("gb-more", Kind::Ghost, p, cx).label(self.tv(K::ShowMore, &[("n", &left)])).on_click(
                     cx.listener(|v, _, _, cx| {
                         v.gb.shown = v.gb.shown.saturating_add(PAGE);
@@ -395,7 +396,7 @@ impl View {
         #[cfg(feature = "trace")]
         mark_cards();
         let shown = &self.gb.visible[..self.gb.visible.len().min(self.gb.shown)];
-        panel_slice(false, false, p).flex().gap(u(14.)).px(u(14.)).pt(u(14.)).children((0..cols).map(|col| {
+        panel_slice(false, false, p).flex().gap(u(sp::LG)).px(u(sp::XL)).pt(u(sp::LG)).children((0..cols).map(|col| {
             match shown.get(row * cols + col) {
                 Some(&i) => self.render_card(col, &self.gb.mods[i], p, cx),
                 None => div().flex_1().min_w_0().into_any_element(),
@@ -410,39 +411,19 @@ impl View {
         let working = self.busy && self.mods.installing_id.as_deref() == Some(id);
         let failed = !self.busy && self.mods.failed_id.as_deref() == Some(id);
 
-        let flag = |ico: Option<Ico>, text: String, bg: u32, border: u32| {
-            div()
-                .absolute()
-                .top(u(6.))
-                .left(u(6.))
-                .flex()
-                .items_center()
-                .gap(u(4.))
-                .px(u(8.))
-                .py(u(3.))
-                .rounded(u(6.))
-                .bg(rgba(bg, 1.))
-                .border_1()
-                .border_color(rgba(border, 1.))
-                .text_color(rgba(0xffffff, 1.))
-                .text_size(u(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .children(ico.map(|i| icon(i).size(u(12.))))
-                .child(text)
-        };
-        let flag = if failed {
-            Some(flag(Some(Ico::Alert), self.t(K::GbFailed), 0xb91c1c, 0xef4444))
+        let flag_badge = if failed {
+            Some(flag(Some(Ico::Alert), self.t(K::GbFailed), p.flag_danger, p))
         } else if installed {
-            Some(flag(Some(Ico::Check), self.t(K::GbInstalled), 0x15803d, 0x22c55e))
+            Some(flag(Some(Ico::Check), self.t(K::GbInstalled), p.flag_ok, p))
         } else {
-            m.nsfw.then(|| flag(None, "18+".into(), 0xb45309, 0xf59e0b))
+            m.nsfw.then(|| flag(None, "18+", p.flag_warn, p))
         };
         let picture = div()
             .relative()
             .w_full()
             .aspect_ratio(16. / 9.)
             .overflow_hidden()
-            .rounded_t(u(10.))
+            .rounded_t(u(radius::MD))
             .bg(p.badge)
             .children(m.thumb.clone().map(|url| {
                 img(url)
@@ -451,10 +432,10 @@ impl View {
                     .top_0()
                     .left_0()
                     .size_full()
-                    .rounded_t(u(10.))
+                    .rounded_t(u(radius::MD))
                     .object_fit(ObjectFit::Cover)
             }))
-            .children(flag)
+            .children(flag_badge)
             .when(working, |d| {
                 let percent = self.progress.and_then(|d| d.percent());
                 d.child(
@@ -463,48 +444,34 @@ impl View {
                         .left_0()
                         .right_0()
                         .bottom_0()
-                        .bg(rgba(0, 0.4))
+                        .bg(p.scrim)
                         .child(progress_track("bar", percent, p)),
                 )
             });
 
-        let stat = |i: Ico, n: u32| {
-            div()
-                .flex()
-                .items_center()
-                .gap(u(3.))
-                .child(icon(i).size(u(12.)))
-                .child(model::compact(n as u64, self.lang))
-        };
         let meta = div()
             .flex()
             .items_center()
             .justify_between()
-            .gap(u(8.))
-            .mx(u(10.))
-            .mt(u(4.))
-            .mb(u(8.))
+            .gap(u(sp::MD))
+            .mx(u(sp::LG))
+            .mt(u(sp::XS))
+            .mb(u(sp::MD))
             .h(u(18.))
-            .text_size(u(12.))
+            .text_size(u(font::SM))
             .text_color(p.muted)
-            .child(div().min_w_0().children(m.category.clone().map(|c| {
-                div()
-                    .max_w(u(95.))
-                    .truncate()
-                    .px(u(5.))
-                    .rounded(u(4.))
-                    .bg(p.badge)
-                    .text_size(u(11.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(c)
-            })))
+            .child(div().min_w_0().children(m.category.clone().map(|c| tag(c, 95., p))))
             .child(
                 div()
                     .flex()
                     .flex_none()
-                    .gap(u(8.))
-                    .child(stat(Ico::Eye, m.views).id("views").tooltip(tip(self.t(K::GbViews))))
-                    .child(stat(Ico::Heart, m.likes)),
+                    .gap(u(sp::MD))
+                    .child(
+                        stat(Ico::Eye, model::compact(m.views as u64, self.lang))
+                            .id("views")
+                            .tooltip(tip(self.t(K::GbViews))),
+                    )
+                    .child(stat(Ico::Heart, model::compact(m.likes as u64, self.lang))),
             );
 
         let star = if m.featured { "★ " } else { "" };
@@ -515,7 +482,7 @@ impl View {
             .aria_label(m.entry.name.clone())
             .tab_index(0)
             .cursor_pointer()
-            .rounded_t(u(10.))
+            .rounded_t(u(radius::MD))
             .focus_visible(|s| s.border_2().m(px(-2.)).border_color(focus)) // a margem devolve o espaço da borda
             .tooltip(tip(m.entry.name.clone()))
             .on_click(cx.listener(move |v, _, window, cx| {
@@ -526,8 +493,8 @@ impl View {
             .child(picture)
             .child(
                 div()
-                    .mx(u(10.))
-                    .mt(u(8.))
+                    .mx(u(sp::LG))
+                    .mt(u(sp::MD))
                     .h(u(36.4))
                     .line_height(relative(1.3))
                     .line_clamp(2)
@@ -568,14 +535,14 @@ impl View {
             .min_w_0()
             .flex()
             .flex_col()
-            .rounded(u(10.))
+            .rounded(u(radius::MD))
             .bg(p.ghost)
             .hover(move |s| s.bg(hover).shadow(shadow))
             .child(main)
             .child(div().flex_1())
-            .child(div().flex().flex_col().mx(u(10.)).mb(u(10.)).child(button))
+            .child(div().flex().flex_col().mx(u(sp::LG)).mb(u(sp::MD)).child(button))
             .children(outline.map(|c| {
-                div().absolute().top_0().left_0().size_full().rounded(u(10.)).border_2().border_color(c)
+                div().absolute().top_0().left_0().size_full().rounded(u(radius::MD)).border_2().border_color(c)
             }))
             .into_any_element()
     }

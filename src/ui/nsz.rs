@@ -5,21 +5,21 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _};
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, FontWeight, Image, InteractiveElement as _, IntoElement,
-    ListAlignment, ListState, ObjectFit, ParentElement as _, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription, Task, TestSupportExt as _, Window, div,
-    img, list, percentage, px,
+    ListAlignment, ListState, ParentElement as _, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, TestSupportExt as _, Window, div,
+    list, percentage, px,
 };
 
-use super::theme::{Pal, clear, u};
+use super::theme::{Pal, clear, dim, font, radius, sp, u};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, badge, btn, count, icon, progress_track, search_box, small, spinner, tip,
+    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, check, count, empty_state, icon, panel, progress_track,
+    search_box, small, spinner, tip,
 };
 use super::{Tab, View, back, block, file_dialog, model};
 use crate::emu::{Kind as Emu, RomFile};
@@ -482,17 +482,17 @@ impl View {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .gap(u(16.))
-            .pt(u(20.))
-            .px(u(28.))
-            .pb(u(24.))
+            .gap(u(sp::XL))
+            .pt(u(sp::XXL))
+            .px(u(sp::PAGE))
+            .pb(u(sp::XXL))
             .child(
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .justify_between()
-                    .gap(u(10.))
+                    .gap(u(sp::MD))
                     .child(search_box(&self.nsz.search, self.t(K::FilterRoms), p).w(u(360.)))
                     .child(
                         btn("pick-rom", Kind::Primary, p, cx)
@@ -524,18 +524,7 @@ impl View {
     }
 
     fn render_no_roms(&self, p: &Pal) -> AnyElement {
-        div()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(u(10.))
-            .text_color(p.muted)
-            .child(icon(Ico::Nsz).size(u(28.)).text_color(p.muted.opacity(0.6)))
-            .child(self.t(K::NoRoms))
-            .into_any_element()
+        empty_state(Ico::Nsz, self.t(K::NoRoms), p).flex_1().min_h_0().into_any_element()
     }
 
     /// Painel do topo: explicação, opção de apagar, contagem, andamento e log.
@@ -543,16 +532,12 @@ impl View {
         let open = self.nsz.what_open;
         let intro = if self.emu == Emu::Eden { K::NszIntro } else { K::NszIntroOther };
         let what = self.t(K::NszWhat);
-        div()
+        panel(p)
             .flex()
             .flex_none()
             .flex_col()
-            .px(u(16.))
-            .py(u(14.))
-            .rounded(u(12.))
-            .bg(p.panel)
-            .border_1()
-            .border_color(p.border)
+            .px(u(sp::XL))
+            .py(u(sp::LG))
             .child(
                 div().flex().child(
                     div()
@@ -564,13 +549,13 @@ impl View {
                         .tab_index(0)
                         .flex()
                         .items_center()
-                        .gap(u(4.))
-                        .rounded(u(4.))
+                        .gap(u(sp::XS))
+                        .rounded(u(radius::SM))
                         .border_1()
                         .border_color(clear())
                         .focus_visible(|s| s.border_color(p.focus))
                         .cursor_pointer()
-                        .text_size(u(13.))
+                        .text_size(u(font::MD))
                         .text_color(p.muted)
                         .child(chevron(open, p))
                         .child(what)
@@ -580,18 +565,15 @@ impl View {
                         })),
                 ),
             )
-            .when(open, |d| d.child(div().mt(u(6.)).text_size(u(13.)).text_color(p.muted).child(self.t(intro))))
+            .when(open, |d| d.child(div().mt(u(sp::SM)).text_size(u(font::MD)).text_color(p.muted).child(self.t(intro))))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(u(6.))
-                    .pt(u(8.))
+                    .gap(u(sp::SM))
+                    .pt(u(sp::MD))
                     .child(
-                        Checkbox::new("delete-source")
-                            .large()
-                            .label(self.t(K::DeleteOriginal))
-                            .checked(self.nsz.delete_source)
+                        check("delete-source", self.t(K::DeleteOriginal), self.nsz.delete_source)
                             .on_change(cx.listener(|v, on: &bool, _, cx| {
                                 v.nsz.delete_source = *on;
                                 cx.notify();
@@ -610,26 +592,26 @@ impl View {
             )
             .when(self.nsz.filtering, |d| {
                 let (shown, total) = (self.nsz.shown.to_string(), self.nsz.total.to_string());
-                d.child(small(self.tv(K::RomCount, &[("shown", &shown), ("total", &total)]), p.muted).mt(u(6.)))
+                d.child(small(self.tv(K::RomCount, &[("shown", &shown), ("total", &total)]), p.muted).mt(u(sp::SM)))
             })
             .children(self.nsz.cur.as_ref().map(|cur| self.render_running(cur, p)))
             .when(!self.nsz.log.is_empty(), |d| {
                 d.child(
                     div()
                         .relative()
-                        .mt(u(8.))
-                        .rounded(u(8.))
+                        .mt(u(sp::MD))
+                        .rounded(u(radius::MD))
                         .bg(p.input)
                         .child(
                             div()
                                 .id("nsz-log")
                                 .test_support()
                                 .max_h(u(120.))
-                                .p(u(10.))
+                                .p(u(sp::LG))
                                 .overflow_y_scroll()
                                 .track_scroll(&self.nsz.log_scroll)
                                 .font_family(cx.theme().mono_font_family.clone())
-                                .text_size(u(12.))
+                                .text_size(u(font::SM))
                                 .child(self.nsz.log.trim_end().to_string()),
                         )
                         .vertical_scrollbar(&self.nsz.log_scroll),
@@ -650,10 +632,10 @@ impl View {
             .aria_min_numeric_value(0.)
             .aria_max_numeric_value(100.)
             .when_some(percent, |d, v| d.aria_numeric_value(v.round()))
-            .mt(u(10.))
-            .px(u(12.))
-            .py(u(10.))
-            .rounded(u(8.))
+            .mt(u(sp::MD))
+            .px(u(sp::LG))
+            .py(u(sp::MD))
+            .rounded(u(radius::MD))
             .bg(p.input)
             .border_1()
             .border_color(p.border)
@@ -661,9 +643,9 @@ impl View {
                 div()
                     .flex()
                     .items_center()
-                    .gap(u(8.))
-                    .mb(u(6.))
-                    .child(div().flex_none().font_weight(FontWeight::BOLD).child(verb))
+                    .gap(u(sp::MD))
+                    .mb(u(sp::SM))
+                    .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(verb))
                     .child(div().min_w_0().truncate().child(cur.name.clone()))
                     .child(div().flex_none().text_color(p.muted).child(self.nsz_stage_text(cur)))
                     .child(div().flex_1())
@@ -677,21 +659,7 @@ impl View {
         let p = &self.pal();
         let g = &self.nsz.groups[ix];
         let open = self.nsz.is_open(&g.key);
-        let avatar = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(u(36.))
-            .rounded(u(6.))
-            .bg(p.badge)
-            .text_color(p.fg_soft)
-            .text_size(u(11.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .map(|d| match self.rom_cover(&g.key) {
-                Some(cover) => d.child(img(cover.clone()).size_full().rounded(u(6.)).object_fit(ObjectFit::Cover)),
-                None => d.child(model::initials(&g.name)),
-            });
+        let avatar = avatar(self.rom_cover(&g.key).cloned(), model::initials(&g.name), p);
         let head = div()
             .id("head")
             .test_support()
@@ -701,15 +669,15 @@ impl View {
             .tab_index(0)
             .flex()
             .items_center()
-            .gap(u(8.))
-            .px(u(15.))
-            .py(u(11.))
-            .rounded(u(11.))
+            .gap(u(sp::MD))
+            .px(u(sp::XL - 1.))
+            .py(u(sp::LG - 1.))
+            .rounded(u(radius::LG - 1.))
             .border_1()
             .border_color(clear())
             .focus_visible(|s| s.border_color(p.focus))
             .cursor_pointer()
-            .text_size(u(13.))
+            .text_size(u(font::MD))
             .font_weight(FontWeight::MEDIUM)
             .child(chevron(open, p))
             .child(avatar)
@@ -728,9 +696,9 @@ impl View {
         div()
             .id(SharedString::from(g.key.clone()))
             .w_full()
-            .when(ix + 1 < self.nsz.groups.len(), |d| d.pb(u(12.)))
+            .when(ix + 1 < self.nsz.groups.len(), |d| d.pb(u(sp::LG)))
             .child(
-                div().rounded(u(12.)).bg(p.panel).border_1().border_color(p.border).child(head).when(open, |d| {
+                panel(p).child(head).when(open, |d| {
                     d.child(
                         div()
                             .border_t_1()
@@ -746,7 +714,7 @@ impl View {
 
     fn render_rom(&self, item: &Item, last: bool, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         let r = &item.rom;
-        let sub = div().flex().items_center().gap(u(4.)).text_size(u(12.)).text_color(p.muted);
+        let sub = div().flex().items_center().gap(u(sp::XS)).text_size(u(font::SM)).text_color(p.muted);
         let line = |text: String| div().min_w_0().truncate().child(text);
         let running = self.nsz.cur.as_ref().filter(|c| c.path == r.path);
         let sub = if let Some(cur) = running {
@@ -758,7 +726,7 @@ impl View {
             } else {
                 (Ico::X, i18n::tr_err(self.lang, &res.text))
             };
-            sub.when(!res.ok, |d| d.text_color(p.danger)).child(icon(ico).size(u(12.)).flex_none()).child(line(text))
+            sub.when(!res.ok, |d| d.text_color(p.danger)).child(icon(ico).size(u(dim::ICON_SM)).flex_none()).child(line(text))
         } else if r.size > 0 {
             sub.child(line(format!("{} · {}", r.ext.to_uppercase(), model::fmt_size(r.size, self.lang))))
         } else {
@@ -782,10 +750,10 @@ impl View {
             .tooltip(tip(r.path.clone()))
             .flex()
             .items_center()
-            .gap(u(10.))
-            .px(u(16.))
-            .py(u(10.))
-            .map(|d| if last { d.rounded_b(u(11.)) } else { d.border_b_1().border_color(p.border_soft) })
+            .gap(u(sp::MD))
+            .px(u(sp::XL))
+            .py(u(sp::MD))
+            .map(|d| if last { d.rounded_b(u(radius::LG - 1.)) } else { d.border_b_1().border_color(p.border_soft) })
             .hover(|s| s.bg(p.ghost))
             .child(
                 div()
@@ -795,9 +763,9 @@ impl View {
                         div()
                             .flex()
                             .items_center()
-                            .gap(u(8.))
+                            .gap(u(sp::MD))
                             .font_weight(FontWeight::MEDIUM)
-                            .children(item.kind.map(|k| badge(self.t(k.key()), Tone::Plain, p).text_size(u(11.))))
+                            .children(item.kind.map(|k| badge(self.t(k.key()), Tone::Plain, p).text_size(u(font::XS))))
                             .child(line(item.name.clone())),
                     )
                     .child(sub),
@@ -813,7 +781,7 @@ impl View {
 
 /// Seta que aponta para baixo quando a seção está aberta.
 fn chevron(open: bool, p: &Pal) -> impl IntoElement {
-    icon(Ico::Chev).size(u(16.)).flex_none().text_color(p.muted).when(open, |i| i.rotate(percentage(0.25)))
+    icon(Ico::Chev).size(u(dim::ICON)).flex_none().text_color(p.muted).when(open, |i| i.rotate(percentage(0.25)))
 }
 
 #[cfg(test)]

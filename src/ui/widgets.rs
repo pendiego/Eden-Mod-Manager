@@ -1,4 +1,4 @@
-//! Peças comuns a todas as telas. Cores vêm de `Pal`; medidas, de `u()`.
+//! Peças comuns a todas as telas. Cores vêm de `Pal`; medidas, dos tokens de `theme`.
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -6,6 +6,7 @@ use std::time::Duration;
 use gpui_kit::accesskit::Role;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
@@ -13,12 +14,12 @@ use gpui_kit::component::{Disableable as _, Icon, Sizable as _, Size};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, AnyView, App, Div, ElementId, Entity, FontWeight, Hsla, Image,
-    ImageFormat, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, Window,
-    div, ease_in_out, px, relative,
+    ImageFormat, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, SharedString,
+    Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window,
+    div, ease_in_out, img, px, relative,
 };
 
-use super::theme::{Pal, clear, u, zoom};
+use super::theme::{Pal, clear, dim, font, radius, sp, u, zoom};
 
 // ---------------------------------------------------------------- ícones
 
@@ -127,13 +128,13 @@ pub(crate) fn btn(id: impl Into<ElementId>, kind: Kind, p: &Pal, cx: &App) -> Bu
     let b = Button::new(id)
         .custom(variant)
         .with_size(Size::Size(px(16. / 0.75 * z)))
-        .rounded(px(8. * z))
+        .rounded(px(radius::MD * z))
         .bg(bg)
         .text_color(fg);
     match kind {
-        Kind::Default | Kind::Ghost | Kind::Danger => b.h(u(32.)).px(u(12.)),
-        Kind::Primary => b.h(u(34.)).px(u(14.)).font_weight(FontWeight::SEMIBOLD),
-        Kind::Icon => b.size(u(24.)),
+        Kind::Default | Kind::Ghost | Kind::Danger => b.h(u(dim::CONTROL)).px(u(sp::LG)),
+        Kind::Primary => b.h(u(dim::CONTROL)).px(u(sp::XL)).font_weight(FontWeight::SEMIBOLD),
+        Kind::Icon => b.size(u(dim::ICON_BTN)),
         Kind::Link => b.small().h(u(18.)).px(px(0.)).underline(),
     }
 }
@@ -157,23 +158,25 @@ pub(crate) fn seg(id: impl Into<ElementId>, label: impl Into<SharedString>, p: &
         .aria_label(label)
         .flex()
         .flex_none()
-        .gap(u(2.))
-        .p(u(2.))
-        .rounded(u(8.))
+        .gap(u(sp::XXS))
+        .p(u(sp::XXS))
+        .rounded(u(radius::MD))
         .bg(p.input)
         .border_1()
         .border_color(p.border)
 }
 
+/// Escolha dentro de `seg`.
 pub(crate) fn seg_btn(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, p: &Pal, cx: &App) -> Button {
     let fg = if on { p.fg } else { p.muted };
     btn(id, Kind::Ghost, p, cx)
         .small()
         .label(label)
         .toggled(on)
-        .rounded(px(6. * zoom(cx)))
-        .h(u(24.))
-        .px(u(12.))
+        .rounded(px((radius::MD - sp::XXS) * zoom(cx)))
+        .h(u(dim::SEGMENT))
+        .px(u(sp::LG))
+        .text_size(u(font::SM))
         .font_weight(FontWeight::MEDIUM)
         .text_color(fg)
         .when(on, |b| b.bg(p.sel))
@@ -187,18 +190,23 @@ pub(crate) fn search_box(state: &Entity<InputState>, label: impl Into<SharedStri
         .flex()
         .flex_none()
         .items_center()
-        .gap(u(8.))
-        .h(u(34.))
-        .px(u(10.))
-        .rounded(u(8.))
+        .gap(u(sp::MD))
+        .h(u(dim::CONTROL))
+        .px(u(sp::LG))
+        .rounded(u(radius::MD))
         .bg(p.input)
         .border_1()
         .border_color(p.border)
         .text_color(p.muted)
-        .child(icon(Ico::Search).size(u(16.)))
+        .child(icon(Ico::Search).size(u(dim::ICON)))
         .child(
             div().flex_1().min_w_0().text_color(p.fg).child(
-                Input::new(state).appearance(false).cleanable(true).aria_label(label).px(px(0.)).text_size(u(14.)),
+                Input::new(state)
+                    .appearance(false)
+                    .cleanable(true)
+                    .aria_label(label)
+                    .px(px(0.))
+                    .text_size(u(font::BASE)),
             ),
         )
 }
@@ -220,14 +228,14 @@ pub(crate) fn badge(text: impl Into<SharedString>, tone: Tone, p: &Pal) -> Div {
         .flex()
         .flex_none()
         .items_center()
-        .gap(u(3.))
-        .px(u(6.))
-        .py(u(1.))
-        .rounded(u(4.))
+        .gap(u(sp::XS))
+        .px(u(sp::SM))
+        .py(u(sp::XXS))
+        .rounded(u(radius::SM))
         .bg(bg)
         .text_color(fg)
-        .text_size(u(12.))
-        .when(tone == Tone::Ok, |d| d.child(icon(Ico::Check).size(u(11.))))
+        .text_size(u(font::SM))
+        .when(tone == Tone::Ok, |d| d.child(icon(Ico::Check).size(u(dim::ICON_SM))))
         .when(tone == Tone::Warn, |d| d.font_weight(FontWeight::SEMIBOLD))
         .child(text.into())
 }
@@ -241,13 +249,54 @@ pub(crate) fn count(content: impl IntoElement, p: &Pal) -> Div {
         .justify_center()
         .min_w(u(18.))
         .h(u(18.))
-        .px(u(6.))
-        .rounded(u(9.))
+        .px(u(sp::SM))
+        .rounded_full()
         .bg(p.badge)
         .text_color(p.fg_soft)
-        .text_size(u(11.))
+        .text_size(u(font::XS))
         .font_weight(FontWeight::SEMIBOLD)
         .child(content)
+}
+
+/// Selo de estado sobre uma imagem.
+pub(crate) fn flag(i: Option<Ico>, text: impl Into<SharedString>, bg: Hsla, p: &Pal) -> Div {
+    div()
+        .absolute()
+        .top(u(sp::SM))
+        .left(u(sp::SM))
+        .flex()
+        .items_center()
+        .gap(u(sp::XS))
+        .px(u(sp::MD))
+        .py(u(sp::XS))
+        .rounded(u(radius::SM))
+        .bg(bg)
+        .text_color(p.on_flag)
+        .text_size(u(font::XS))
+        .font_weight(FontWeight::SEMIBOLD)
+        .children(i.map(|i| icon(i).size(u(dim::ICON_SM))))
+        .child(text.into())
+}
+
+pub(crate) fn tag(text: impl Into<SharedString>, max_w: f32, p: &Pal) -> Div {
+    div()
+        .max_w(u(max_w))
+        .truncate()
+        .px(u(sp::SM))
+        .rounded(u(radius::SM))
+        .bg(p.badge)
+        .text_size(u(font::XS))
+        .font_weight(FontWeight::MEDIUM)
+        .child(text.into())
+}
+
+pub(crate) fn stat(i: Ico, text: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(u(sp::XS))
+        .child(icon(i).size(u(dim::ICON_SM)))
+        .child(text.into())
 }
 
 /// Pedaço de painel: linhas seguidas de uma lista virtual desenham juntas a mesma caixa.
@@ -258,8 +307,12 @@ pub(crate) fn panel_slice(first: bool, last: bool, p: &Pal) -> Div {
         .border_color(p.border)
         .border_l_1()
         .border_r_1()
-        .when(first, |d| d.border_t_1().rounded_t(u(12.)))
-        .when(last, |d| d.border_b_1().rounded_b(u(12.)))
+        .when(first, |d| d.border_t_1().rounded_t(u(radius::LG)))
+        .when(last, |d| d.border_b_1().rounded_b(u(radius::LG)))
+}
+
+pub(crate) fn panel(p: &Pal) -> Div {
+    div().bg(p.panel).border_1().border_color(p.border).rounded(u(radius::LG))
 }
 
 /// Faixa de aviso: ícone e texto; botões entram com `.child(..)`. `Tone::Plain` não tem uso aqui.
@@ -270,16 +323,16 @@ pub(crate) fn notice(tone: Tone, text: impl IntoElement, p: &Pal) -> Div {
     div()
         .flex()
         .items_start()
-        .gap(u(10.))
-        .px(u(12.))
-        .py(u(10.))
-        .rounded(u(10.))
+        .gap(u(sp::MD))
+        .px(u(sp::LG))
+        .py(u(sp::MD))
+        .rounded(u(radius::MD))
         .bg(bg)
         .border_1()
         .border_color(border)
-        .text_size(u(13.))
+        .text_size(u(font::MD))
         .line_height(relative(1.45))
-        .child(icon(ico).size(u(16.)).mt(u(1.)).text_color(fg))
+        .child(icon(ico).size(u(dim::ICON)).mt(u(sp::XXS)).text_color(fg))
         .child(div().flex_1().min_w_0().child(text))
 }
 
@@ -295,7 +348,55 @@ pub(crate) fn progress_track(id: impl Into<ElementId>, percent: Option<f32>, p: 
             })
             .into_any_element(),
     };
-    div().w_full().h(u(4.)).rounded(u(2.)).overflow_hidden().bg(p.border).child(fill)
+    div().w_full().h(u(sp::XS)).rounded_full().overflow_hidden().bg(p.border).child(fill)
+}
+
+pub(crate) fn avatar(cover: Option<Arc<Image>>, initials: String, p: &Pal) -> Div {
+    let base = div().flex_none().size(u(dim::AVATAR)).rounded(u(radius::MD));
+    match cover {
+        Some(cover) => base.child(img(cover).size_full().rounded(u(radius::MD)).object_fit(ObjectFit::Cover)),
+        None => base
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(p.badge)
+            .text_color(p.fg_soft)
+            .text_size(u(font::XS))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(initials),
+    }
+}
+
+/// Quem chama dá o tamanho (`.size_full()`, `.flex_1()`).
+pub(crate) fn empty_state(i: Ico, text: impl Into<SharedString>, p: &Pal) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(u(sp::MD))
+        .text_color(p.muted)
+        .child(icon(i).size(u(dim::ICON_LG)).opacity(0.6))
+        .child(text.into())
+}
+
+pub(crate) fn step_number(n: usize, p: &Pal) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(u(dim::ICON_BTN))
+        .rounded_full()
+        .bg(p.badge)
+        .text_color(p.fg_soft)
+        .text_size(u(font::SM))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(n.to_string())
+}
+
+pub(crate) fn check(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool) -> Checkbox {
+    Checkbox::new(id).large().label(label.into()).checked(on)
 }
 
 /// Dica de elemento que não é botão: `.tooltip(tip(texto))` (o elemento precisa de `.id(..)`).
@@ -305,5 +406,5 @@ pub(crate) fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut Ap
 }
 
 pub(crate) fn small(text: impl Into<SharedString>, color: Hsla) -> Div {
-    div().text_size(u(12.)).text_color(color).child(text.into())
+    div().text_size(u(font::SM)).text_color(color).child(text.into())
 }

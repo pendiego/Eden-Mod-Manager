@@ -501,7 +501,11 @@ pub fn register_update(emu: &Emu, base_tid: &str, update_path: &Path) -> Result<
     Ok(())
 }
 
-pub fn list_games(emu: &Emu, names: &HashMap<String, String>) -> Vec<Game> {
+pub fn count_games(emu: &Emu) -> usize {
+    find_games(emu, &rom_files(emu)).len()
+}
+
+fn find_games(emu: &Emu, all_roms: &[PathBuf]) -> HashMap<String, Game> {
     let mut games: HashMap<String, Game> = HashMap::new();
 
     // (a) cache da lista de jogos (Eden/yuzu): apenas jogos base (TID terminando em 000)
@@ -562,10 +566,8 @@ pub fn list_games(emu: &Emu, names: &HashMap<String, String>) -> Vec<Game> {
         }
     }
 
-    let all_roms = rom_files(emu);
-
     // (b) varredura das pastas de jogos: apenas arquivos do jogo base
-    for p in &all_roms {
+    for p in all_roms {
         let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let Some(tid) = crate::catalog::last_tid(&stem) else { continue };
         let tid_upper = tid.to_uppercase();
@@ -588,6 +590,13 @@ pub fn list_games(emu: &Emu, names: &HashMap<String, String>) -> Vec<Game> {
             g.name = Some(name);
         }
     }
+
+    games
+}
+
+pub fn list_games(emu: &Emu, names: &HashMap<String, String>) -> Vec<Game> {
+    let all_roms = rom_files(emu);
+    let mut games = find_games(emu, &all_roms);
 
     // Verifica compressão e detecta updates de cada jogo
     for g in games.values_mut() {
@@ -772,6 +781,31 @@ mod tests {
         assert!(g.update_file.is_some());
         assert_eq!(g.version, Some("v1114112".into()));
         assert!(g.update_registered);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn count_games_leaves_the_emulator_config_untouched() {
+        let root = std::env::temp_dir().join(format!("emm-count-games-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let games_dir = root.join("games");
+        std::fs::create_dir_all(&games_dir).unwrap();
+        std::fs::create_dir_all(root.join("user/config")).unwrap();
+        let ini_path = root.join("user/config/qt-config.ini");
+        let ini = format!(
+            "[UI]\nPaths\\gamedirs\\size=1\nPaths\\gamedirs\\1\\path={}\nPaths\\gamedirs\\1\\deep_scan=true\n",
+            games_dir.display()
+        );
+        std::fs::write(&ini_path, &ini).unwrap();
+        let emu = Emu { kind: Kind::Eden, dir: root.join("user") };
+        std::fs::write(games_dir.join("Zelda [01007EF00011E000][v0].nsp"), b"z").unwrap();
+        std::fs::write(games_dir.join("Zelda [01007EF00011E800][v1114112].nsp"), b"u").unwrap();
+
+        let before = std::fs::read(&ini_path).unwrap();
+        assert_eq!(count_games(&emu), 1);
+        assert_eq!(std::fs::read(&ini_path).unwrap(), before, "contar jogos não pode gravar no emulador");
+        assert!(list_games(&emu, &HashMap::new())[0].update_registered, "list_games registra o update");
+        assert_ne!(std::fs::read(&ini_path).unwrap(), before);
         let _ = std::fs::remove_dir_all(root);
     }
 

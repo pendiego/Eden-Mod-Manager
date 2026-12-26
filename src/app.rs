@@ -280,6 +280,11 @@ pub(crate) fn list_games(app: AppHandle) -> Result<Vec<emu::Game>, String> {
     Ok(emu::list_games(&emu, &names))
 }
 
+pub(crate) fn count_games(app: AppHandle, kind: Kind) -> usize {
+    let s = load_settings(&app);
+    emu_for(&s, kind).map_or(0, |e| emu::count_games(&e))
+}
+
 /// Capa de um jogo pela internet (api.nlib.cc), reduzida a 128px (JPEG cru) e guardada no cache do app.
 /// Falhas viram `None`: capa é enfeite, não deve gerar aviso de erro.
 pub(crate) async fn game_cover(app: AppHandle, tid: String) -> Option<Vec<u8>> {
