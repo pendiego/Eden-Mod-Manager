@@ -435,6 +435,7 @@ const ERR_EN: &[(&str, &str)] = &[
     ("Feche o emulador antes de ativar ou desativar um mod.", "Close the emulator before enabling or disabling a mod."),
     ("Feche o emulador antes de fazer backup ou restaurar um save.", "Close the emulator before backing up or restoring a save."),
     ("Feche o emulador antes de trocar de perfil.", "Close the emulator before switching profiles."),
+    ("Falha ao verificar se o emulador está aberto: ", "Failed to check whether the emulator is open: "),
     ("Nenhum save encontrado para este jogo", "No save found for this game"),
     ("Backup não encontrado", "Backup not found"),
     ("Falha ao restaurar save: ", "Failed to restore save: "),

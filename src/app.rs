@@ -137,7 +137,7 @@ pub(crate) fn resolve_emu(app: &AppHandle) -> Result<Emu, String> {
 pub(crate) fn emu_running(app: &AppHandle) -> Result<bool, String> {
     let emu = resolve_emu(app)?;
     let exe = resolved_exe(&load_settings(app), &emu);
-    Ok(emu.is_running(exe.as_deref()))
+    emu.is_running(exe.as_deref())
 }
 
 /// `Err(msg)` com o emulador aberto: ele regrava a configuração ao sair.

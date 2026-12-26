@@ -216,7 +216,7 @@ impl Emu {
     }
 
     /// `exe`: o executável em uso, que pode ter outro nome (`Eden-v0.0.4.exe`).
-    pub fn is_running(&self, exe: Option<&Path>) -> bool {
+    pub fn is_running(&self, exe: Option<&Path>) -> Result<bool, String> {
         let mut exe_names = match self.kind {
             Kind::Eden => vec!["eden.exe", "eden-cli.exe", "eden", "eden-cli"],
             Kind::Yuzu => vec!["yuzu.exe", "yuzu-cmd.exe", "yuzu", "yuzu-cmd"],
@@ -226,28 +226,32 @@ impl Emu {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            let output = std::process::Command::new("tasklist")
-                .args(["/NH", "/FO", "CSV"])
-                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-                .output();
-            if let Ok(out) = output {
-                return tasklist_has(&String::from_utf8_lossy(&out.stdout), &exe_names);
-            }
-            false
+            let mut cmd = std::process::Command::new("tasklist");
+            cmd.args(["/NH", "/FO", "CSV"]).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            let (_, out) = process_query(&mut cmd, &[0])?;
+            Ok(tasklist_has(&out, &exe_names))
         }
         #[cfg(not(windows))]
         {
             for name in exe_names {
-                let output = std::process::Command::new("pgrep")
-                    .arg("-x")
-                    .arg(name)
-                    .output();
-                if output.is_ok_and(|o| !o.stdout.is_empty()) {
-                    return true;
+                // 1 = nenhum processo com esse nome
+                let (code, _) = process_query(std::process::Command::new("pgrep").arg("-x").arg(regex::escape(name)), &[0, 1])?;
+                if code == 0 {
+                    return Ok(true);
                 }
             }
-            false
+            Ok(false)
         }
+    }
+}
+
+/// Falha vira erro, nunca "emulador fechado": com ele aberto, restaurar um save perderia dados.
+fn process_query(cmd: &mut std::process::Command, expected: &[i32]) -> Result<(i32, String), String> {
+    let fail = |e: String| format!("Falha ao verificar se o emulador está aberto: {e}");
+    let out = cmd.output().map_err(|e| fail(e.to_string()))?;
+    match out.status.code().filter(|c| expected.contains(c)) {
+        Some(code) => Ok((code, String::from_utf8_lossy(&out.stdout).into_owned())),
+        None => Err(fail(out.status.to_string())),
     }
 }
 
@@ -886,6 +890,20 @@ mod tests {
         assert_eq!(ryu.save_dir(tid).unwrap(), ryu_dir.join("bis/user/save/0000000000000001/0"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_process_query_is_an_error_not_a_closed_emulator() {
+        use std::process::Command;
+        let prefix = "Falha ao verificar se o emulador está aberto: ";
+        assert!(process_query(&mut Command::new("emm-comando-inexistente"), &[0]).unwrap_err().starts_with(prefix));
+        let exit = |code: &str| {
+            let (sh, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
+            process_query(Command::new(sh).args([flag, &format!("exit {code}")]), &[0, 1])
+        };
+        assert_eq!(exit("1").unwrap().0, 1);
+        assert!(exit("3").unwrap_err().starts_with(prefix));
+        assert!(Emu { kind: Kind::Eden, dir: PathBuf::new() }.is_running(None).is_ok());
     }
 
     #[test]
