@@ -51,7 +51,7 @@ export type Game = {
 };
 export type Destination = "emulator" | "arcropolis" | "save";
 export type RootInfo = { key: string; name: string; fileCount: number; destination?: Destination };
-export type Prepared = { token: string; roots: RootInfo[]; isSave?: boolean; single: boolean };
+export type Prepared = { token: string; roots: RootInfo[]; isSave?: boolean; replacesInstalled: boolean };
 export type ModUpdate = { tid: string; folder: string };
 export type Installed = {
   tid: string;

@@ -1,5 +1,3 @@
-//! Perfis de mods por jogo: guardam as pastas ativas e trocam todas de uma vez.
-//! Só mexe em mods do manifesto; pasta que não existe mais é ignorada e mod instalado depois fica desativado ao aplicar.
 use crate::emu::Kind;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -34,7 +32,6 @@ fn same_game(p: &Profile, emu: Kind, tid: &str) -> bool {
     p.emu == emu && p.tid.eq_ignore_ascii_case(tid)
 }
 
-/// Mudanças de estado para chegar de `current` até `on`: só o que muda, desativações primeiro.
 fn changes(current: Vec<(String, bool)>, on: &[String]) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = current
         .into_iter()

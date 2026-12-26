@@ -644,7 +644,6 @@
 
   let updates = $state<ModUpdate[]>([]);
   let updSeq = 0;
-  /** Checagem em segundo plano: falha de rede não vira aviso; só a resposta mais nova vale. */
   async function loadModUpdates() {
     const n = ++updSeq;
     const r = await api.checkModUpdates().catch(() => []);
@@ -1343,11 +1342,11 @@
 
   <dialog bind:this={dlg} class="modal" aria-labelledby="dlg-title" tabindex="-1" oncancel={(e) => { e.preventDefault(); cancel(); }}>
     {#if prepared}
-      <h3 id="dlg-title">{prepared.single ? t("chooseUpdateTitle") : t("chooseTitle")}</h3>
-      <p class="muted">{prepared.single ? t("chooseUpdateHint") : t("chooseHint")}</p>
+      <h3 id="dlg-title">{prepared.replacesInstalled ? t("chooseUpdateTitle") : t("chooseTitle")}</h3>
+      <p class="muted">{prepared.replacesInstalled ? t("chooseUpdateHint") : t("chooseHint")}</p>
       <div class="rootlist">
         {#each prepared.roots as r (r.key)}
-          {#if prepared.single}
+          {#if prepared.replacesInstalled}
             <label><input type="radio" name="root" checked={checked[r.key] === true} onchange={() => (checked = { [r.key]: true })} /> {r.name}
               <span class="muted">{t("filesCount", { n: r.fileCount })}</span></label>
           {:else}
@@ -1362,7 +1361,7 @@
           class="primary"
           disabled={!prepared.roots.some((r) => checked[r.key])}
           onclick={() => commit(prepared!.token, prepared!.roots.filter((r) => checked[r.key]).map((r) => r.key))}
-        >{prepared?.single ? t("updateMod") : t("installSelected")}</button>
+        >{prepared?.replacesInstalled ? t("updateMod") : t("installSelected")}</button>
       </div>
     {/if}
   </dialog>
@@ -1796,7 +1795,7 @@
   .warn { display: flex; gap: 10px; align-items: flex-start; margin: 14px 14px 0; padding: 10px 12px; border-radius: 10px; background: rgb(245 166 35 / 0.12); border: 1px solid rgb(245 166 35 / 0.45); font-size: 13px; line-height: 1.45; }
   .warn p { margin: 0; }
   .warn :global(.icon), .gbm-warn :global(.icon) { flex-shrink: 0; width: 16px; height: 16px; margin-top: 1px; color: #e09a1a; }
-  .cats-row { display: flex; overflow-x: auto; margin: 12px 14px 0; }
+  .cats-row { display: flex; overflow-x: auto; margin: 12px 14px 0; flex-shrink: 0; }
   .cats-row .seg { flex-wrap: wrap; gap: 2px; }
   .cats-row .count { margin-left: 4px; opacity: 0.7; font-size: 11px; font-variant-numeric: tabular-nums; }
   .dependency-notice { flex-shrink: 0; flex-wrap: wrap; align-items: center; margin: 10px 28px 0; }

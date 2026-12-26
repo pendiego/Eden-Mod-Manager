@@ -1,10 +1,8 @@
-//! Backups de save ao lado da pasta do save do jogo, no mesmo formato dos backups criados ao importar
-//! um save: `<TID>_backup_<segundos>` (e ` (2)`, ` (3)`… quando repete o segundo).
 use crate::install::{checked_path, copy_dir_all, unique_folder, TMP_PREFIX};
 use crate::prefs::size;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use walkdir::WalkDir;
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -15,26 +13,28 @@ pub struct SaveBackup {
     pub bytes: u64,
 }
 
+pub(crate) fn backup_prefix(tid: &str) -> String {
+    format!("{}_backup_", tid.to_ascii_uppercase())
+}
+
 fn has_files(dir: &Path) -> bool {
     dir.is_dir()
         && WalkDir::new(dir).into_iter().filter_map(Result::ok).any(|e| e.file_type().is_file())
 }
 
-/// Copia o save atual para `<parent>/<TID>_backup_<segundos>`. `None` quando não há arquivo no save.
 pub(crate) fn backup(game_dir: &Path, tid: &str) -> Result<Option<PathBuf>, String> {
     if !has_files(game_dir) {
         return Ok(None);
     }
     let parent = game_dir.parent().ok_or("Pasta pai de save inválida")?;
-    let name = format!("{}_backup_{}", tid.to_ascii_uppercase(), crate::catalog::now_secs());
+    let name = format!("{}{}", backup_prefix(tid), crate::catalog::now_secs());
     let dir = parent.join(unique_folder(parent, &name));
     copy_dir_all(game_dir, &dir).map_err(|e| format!("Falha ao criar backup do save: {e}"))?;
     Ok(Some(dir))
 }
 
-/// Backups de `tid` na pasta pai do save, do mais novo para o mais antigo.
 pub(crate) fn list(parent: &Path, tid: &str) -> Vec<SaveBackup> {
-    let prefix = format!("{}_backup_", tid.to_ascii_uppercase());
+    let prefix = backup_prefix(tid);
     let mut out: Vec<SaveBackup> = std::fs::read_dir(parent)
         .into_iter()
         .flatten()
@@ -51,10 +51,9 @@ pub(crate) fn list(parent: &Path, tid: &str) -> Vec<SaveBackup> {
     out
 }
 
-/// Restaura o backup `id` sobre `game_dir`. O save atual, se tiver arquivos, vira um novo backup.
 pub(crate) fn restore(game_dir: &Path, tid: &str, id: &str) -> Result<(), String> {
     let parent = game_dir.parent().ok_or("Pasta pai de save inválida")?;
-    let prefix = format!("{}_backup_", tid.to_ascii_uppercase());
+    let prefix = backup_prefix(tid);
     let backup_dir = match id.strip_prefix(&prefix).filter(|r| !r.is_empty()) {
         Some(_) => checked_path(parent, id).ok().filter(|p| p.is_dir()),
         None => None,
@@ -72,7 +71,7 @@ pub(crate) fn restore(game_dir: &Path, tid: &str, id: &str) -> Result<(), String
     let mut previous = None;
     if game_dir.exists() {
         let keep = has_files(game_dir);
-        let name = format!("{}_backup_{}", tid.to_ascii_uppercase(), crate::catalog::now_secs());
+        let name = format!("{}{}", backup_prefix(tid), crate::catalog::now_secs());
         let aside = parent.join(unique_folder(parent, &name));
         if let Err(e) = std::fs::rename(game_dir, &aside) {
             let _ = std::fs::remove_dir_all(&stage);

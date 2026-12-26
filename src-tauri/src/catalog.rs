@@ -99,9 +99,8 @@ pub struct ModEntry {
     pub group: String,
     #[serde(default)]
     pub source: Source,
-    /// assinatura do conteúdo dos arquivos; muda quando o autor troca o arquivo
     #[serde(default)]
-    pub stamp: Option<String>,
+    pub revision: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -238,11 +237,9 @@ pub fn display_name(root: &str, fallback: &str) -> String {
     fallback.to_string()
 }
 
-/// Soma ao acumulado o FNV-1a de um arquivo do mod. Soma: a ordem da listagem não muda a assinatura.
-pub(crate) fn stamp_add(acc: u64, path: &str, content: &str) -> u64 {
-    let h = path.bytes().chain([0]).chain(content.bytes())
-        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
-    acc.wrapping_add(h)
+pub(crate) fn content_stamp(path: &str, content: &str) -> u64 {
+    path.bytes().chain([0]).chain(content.bytes())
+        .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
 
 pub fn version_of(path: &str) -> Option<String> {
@@ -331,7 +328,7 @@ pub fn build_catalog(tree: &[TreeItem], tree_sha: String, source: Source) -> Cat
                 size: t.size.unwrap_or(0),
                 group: t.path.split('/').next().unwrap().to_string(),
                 source,
-                stamp: Some(format!("{:016x}", stamp_add(0, "", &t.sha))),
+                revision: Some(format!("{:016x}", content_stamp("", &t.sha))),
             });
         } else if let Some((root, dest)) = mod_root(&t.path) {
             if !root.is_empty() {
@@ -340,9 +337,9 @@ pub fn build_catalog(tree: &[TreeItem], tree_sha: String, source: Source) -> Cat
         }
     }
     for (root, files) in groups {
-        let stamp = files.iter().fold(0u64, |a, (t, dest)| stamp_add(a, dest, &t.sha));
+        let revision = files.iter().fold(0u64, |a, (t, dest)| a.wrapping_add(content_stamp(dest, &t.sha)));
         mods.push(ModEntry {
-            stamp: Some(format!("{stamp:016x}")),
+            revision: Some(format!("{revision:016x}")),
             name: display_name(&root, "Mod"),
             version: version_of(&root),
             kind: ModKind::Files,
@@ -559,14 +556,13 @@ mod tests {
     }
 
     #[test]
-    fn catalog_stamp_follows_file_content_not_order() {
+    fn catalog_revision_follows_file_content_not_order() {
         let blob = |p: &str, sha: &str| TreeItem { path: p.into(), kind: "blob".into(), size: Some(10), sha: sha.into() };
-        let zip = |sha: &str| build_catalog(&[blob("G/0100000000000000/M.zip", sha)], "t".into(), Source::Official).mods[0].stamp.clone();
+        let zip = |sha: &str| build_catalog(&[blob("G/0100000000000000/M.zip", sha)], "t".into(), Source::Official).mods[0].revision.clone();
         assert!(zip("a").is_some() && zip("a") != zip("b"));
         let files = |order: [(&str, &str); 2]| {
-            let mut items: Vec<_> = order.iter().map(|(p, s)| blob(p, s)).collect();
-            items.sort_by_key(|t| t.path.clone());
-            build_catalog(&items, "t".into(), Source::Official).mods.remove(0).stamp
+            let items: Vec<_> = order.iter().map(|(p, s)| blob(p, s)).collect();
+            build_catalog(&items, "t".into(), Source::Official).mods.remove(0).revision
         };
         let a = [("G/romfs/a.bin", "1"), ("G/romfs/b.bin", "2")];
         let mut rev = a;

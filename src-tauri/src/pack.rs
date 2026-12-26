@@ -102,7 +102,7 @@ pub async fn list() -> Result<Vec<ModEntry>, String> {
         if let Some((tid, rest)) = entry_tid(&String::from_utf8_lossy(name)) {
             let e = sizes.entry(tid).or_insert((0, 0));
             e.0 += size;
-            e.1 = crate::catalog::stamp_add(e.1, rest, &crc.to_string());
+            e.1 = e.1.wrapping_add(crate::catalog::content_stamp(rest, &crc.to_string()));
         }
         p += 46 + nl + el + cl;
     }
@@ -111,7 +111,7 @@ pub async fn list() -> Result<Vec<ModEntry>, String> {
     }
     Ok(sizes
         .into_iter()
-        .map(|(tid, (size, stamp))| ModEntry {
+        .map(|(tid, (size, revision))| ModEntry {
             id: format!("{}{tid}", Source::Ptbr.id_prefix()),
             files: vec![ModFile { src: tid.clone(), dest: String::new() }],
             tid: Some(tid),
@@ -121,7 +121,7 @@ pub async fn list() -> Result<Vec<ModEntry>, String> {
             size,
             group: "PT-BR".into(),
             source: Source::Ptbr,
-            stamp: Some(format!("{stamp:016x}")),
+            revision: Some(format!("{revision:016x}")),
         })
         .collect())
 }

@@ -184,7 +184,7 @@ impl Emu {
                 }
                 let tid_upper = tid.to_ascii_uppercase();
                 let matching: Vec<_> = entries.iter().filter(|p| p.join(&tid_upper).is_dir()).collect();
-                let backups = with_save_backups(&entries, &tid_upper);
+                let backups = profiles_with_save_backups(&entries, &tid_upper);
                 if matching.len() == 1 {
                     Ok(matching[0].join(&tid_upper))
                 } else if matching.len() > 1 || backups.len() > 1 {
@@ -230,12 +230,7 @@ impl Emu {
                 .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
                 .output();
             if let Ok(out) = output {
-                let stdout = String::from_utf8_lossy(&out.stdout).to_lowercase();
-                for name in exe_names {
-                    if stdout.contains(&name.to_lowercase()) {
-                        return true;
-                    }
-                }
+                return tasklist_has(&String::from_utf8_lossy(&out.stdout), exe_names);
             }
             false
         }
@@ -264,14 +259,21 @@ pub fn check_tid(tid: &str) -> Result<(), String> {
     }
 }
 
-/// Perfis que guardam backups de save de `tid` (útil quando o save ativo foi apagado no emulador).
-fn with_save_backups(profiles: &[PathBuf], tid_upper: &str) -> Vec<PathBuf> {
-    let prefix = format!("{tid_upper}_backup_");
+fn profiles_with_save_backups(profiles: &[PathBuf], tid_upper: &str) -> Vec<PathBuf> {
+    let prefix = crate::saves::backup_prefix(tid_upper);
     profiles
         .iter()
         .filter(|p| std::fs::read_dir(p).is_ok_and(|rd| rd.flatten().any(|e| e.file_name().to_string_lossy().starts_with(&prefix))))
         .cloned()
         .collect()
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn tasklist_has(stdout: &str, names: &[&str]) -> bool {
+    stdout.lines().any(|line| {
+        let image = line.split(',').next().unwrap_or("").trim_matches('"').to_lowercase();
+        names.iter().any(|name| image == name.to_lowercase())
+    })
 }
 
 /// Apenas IDs que terminam em 000 são jogos base no Switch (updates terminam em 800 e DLCs em outros sufixos).
@@ -852,5 +854,13 @@ mod tests {
         assert_eq!(ryu.save_dir(tid).unwrap(), ryu_dir.join("bis/user/save/0000000000000001/0"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tasklist_matches_exact_emulator_image_names() {
+        let other = "\"eden-mod-manager.exe\",\"1\",\"Console\"\r\n\"node.exe\",\"2\",\"Console\"\r\n";
+        assert!(!tasklist_has(other, &["eden.exe", "eden"]));
+        assert!(tasklist_has("\"eden.exe\",\"3\",\"Console\"\r\n", &["eden.exe", "eden"]));
+        assert!(tasklist_has("\"Ryujinx.exe\",\"4\",\"Console\"\r\n", &["Ryujinx.exe", "Ryujinx"]));
     }
 }

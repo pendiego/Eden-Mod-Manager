@@ -357,7 +357,6 @@ fn image(media: &serde_json::Value, keys: &[&str]) -> Option<String> {
     })
 }
 
-/// Entrada de instalação de um mod do GameBanana.
 pub fn entry(id: u64, name: String, tid: Option<String>) -> ModEntry {
     ModEntry {
         id: format!("{}{}", Source::Gamebanana.id_prefix(), id),
@@ -369,7 +368,7 @@ pub fn entry(id: u64, name: String, tid: Option<String>) -> ModEntry {
         size: 0,
         group: String::new(),
         source: Source::Gamebanana,
-        stamp: None,
+        revision: None,
     }
 }
 
@@ -587,8 +586,13 @@ pub async fn download_url(mod_id: &str) -> Result<(String, String), String> {
         .ok_or_else(|| "Nenhum pacote compatível neste mod do GameBanana".into())
 }
 
-/// (data, url) do arquivo instalável mais recente de cada mod. Mod apagado, sem pacote compatível ou com falha de rede fica de fora.
-pub async fn latest_files(ids: &[u64]) -> HashMap<u64, (u64, String)> {
+#[derive(Clone, Debug)]
+pub struct LatestFile {
+    pub added: u64,
+    pub url: String,
+}
+
+pub async fn latest_files(ids: &[u64]) -> HashMap<u64, LatestFile> {
     const PROPS: &str = "_idRow,_aFiles";
     const BAD_IDS: &str = "GameBanana respondeu HTTP 400";
     let mut out = HashMap::new();
@@ -600,7 +604,7 @@ pub async fn latest_files(ids: &[u64]) -> HashMap<u64, (u64, String)> {
                 for m in list {
                     if m.id != 0 {
                         if let Some((added, url, _)) = select_download(m.files) {
-                            out.insert(m.id, (added, url));
+                            out.insert(m.id, LatestFile { added, url });
                         }
                     }
                 }
@@ -610,7 +614,7 @@ pub async fn latest_files(ids: &[u64]) -> HashMap<u64, (u64, String)> {
                     let one: Result<Files, String> = get(&format!("Mod/{id}"), &[("_csvProperties", PROPS.into())]).await;
                     if let Ok(m) = one {
                         if let Some((added, url, _)) = select_download(m.files) {
-                            out.insert(id, (added, url));
+                            out.insert(id, LatestFile { added, url });
                         }
                     }
                 }
