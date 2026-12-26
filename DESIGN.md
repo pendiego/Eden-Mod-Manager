@@ -120,6 +120,8 @@ All in `src/ui/widgets.rs`; colors come from `Pal`, sizes from tokens.
 | `btn(id, Kind, p, cx)` | Any action. `Default` secondary, `Primary` single main action per dialog/step, `Ghost` low emphasis and segmented buttons, `Danger` destructive, `Link` inline navigation, `Icon` icon-only (always `.tooltip(..)` + `.accessibility_label(..)`). Add `.icon(icon(..))`; disable with `.off(cond)`. |
 | `seg(id, label, p)` + `seg_btn` | Exclusive choice or filter group (1–7 options). `seg_btn(..., on, ...)` marks selection with `.toggled(on)` and `p.sel`. |
 | `search_box(&InputState, label, p)` | Filter lists. Full border container `CONTROL` tall, leading search icon. |
+| `text_box(&InputState, label, p)` | One-line text input in dialogs (profile name). Same container as `search_box`, no icon. |
+| `radio(id, label, on)` | Exclusive choice in dialogs (variant that replaces an installed mod). The caller clears the other options. |
 | `check(id, label, on)` | Boolean options in dialogs (NSFW filter, delete original, Choose folders). |
 | `badge(text, Tone, p)` | Short status/count labels. `Plain`, `Ok` (with check icon), `Warn` (amber, semibold). |
 | `count(content, p)` | Rounded counter next to headings or inside tabs; accepts number or spinner. |
