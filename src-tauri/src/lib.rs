@@ -356,6 +356,8 @@ pub fn run() {
             game_cover,
             open_mod_folder,
             install::prepare_install,
+            install::prepare_update,
+            install::check_mod_updates,
             install::peek_archive,
             install::commit_install,
             install::cancel_install,

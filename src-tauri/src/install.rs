@@ -37,6 +37,10 @@ pub struct PendingInstall {
     version: Option<String>,
     tmp: PathBuf,
     roots: Vec<Root>,
+    /// assinatura do conteúdo instalado (catálogo) ou URL do arquivo (GameBanana)
+    stamp: Option<String>,
+    /// pasta de um item já instalado que esta instalação substitui (atualização)
+    replace: Option<String>,
 }
 
 #[derive(Default)]
@@ -57,6 +61,8 @@ pub struct Prepared {
     token: String,
     roots: Vec<RootInfo>,
     is_save: bool,
+    /// substitui um item instalado: a interface escolhe uma variante, sem checkboxes
+    single: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -74,6 +80,8 @@ pub struct Installed {
     name: String,
     version: Option<String>,
     installed_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stamp: Option<String>,
 }
 
 /// `Installed` + estado na config do emulador (não persistido no manifesto).
@@ -449,7 +457,7 @@ fn roots_from_extracted(dir: &Path, fallback: &str, tid: &str) -> Result<Vec<Roo
     }).collect())
 }
 
-async fn do_prepare(app: &AppHandle, m: &catalog::ModEntry, tmp: &Path, tid: &str) -> Result<Vec<Root>, String> {
+async fn do_prepare(app: &AppHandle, m: &catalog::ModEntry, tmp: &Path, tid: &str) -> Result<(Vec<Root>, Option<String>), String> {
     let url = |src: &str| m.source.raw_url(src);
     match m.kind {
         ModKind::Files => {
@@ -459,15 +467,16 @@ async fn do_prepare(app: &AppHandle, m: &catalog::ModEntry, tmp: &Path, tid: &st
                 download(&url(&f.src), &dest, app).await?;
                 files.push((dest, f.dest.clone()));
             }
-            Ok(vec![Root { key: String::new(), name: m.name.clone(), files, destination: Destination::Emulator }])
+            Ok((vec![Root { key: String::new(), name: m.name.clone(), files, destination: Destination::Emulator }], m.stamp.clone()))
         }
         ModKind::Archive => {
             let src = &m.files[0].src;
-            let (url, ext, name) = if m.source == catalog::Source::Gamebanana {
+            let (url, ext, name, stamp) = if m.source == catalog::Source::Gamebanana {
                 let (u, e) = crate::gamebanana::download_url(src).await?;
-                (u, e, m.name.clone())
+                let stamp = Some(u.clone());
+                (u, e, m.name.clone(), stamp)
             } else {
-                (url(src), src.rsplit('.').next().unwrap_or("").to_lowercase(), stem(src))
+                (url(src), src.rsplit('.').next().unwrap_or("").to_lowercase(), stem(src), m.stamp.clone())
             };
             let arc = tmp.join(format!("_archive.{ext}"));
             download(&url, &arc, app).await?;
@@ -476,7 +485,7 @@ async fn do_prepare(app: &AppHandle, m: &catalog::ModEntry, tmp: &Path, tid: &st
             tauri::async_runtime::spawn_blocking(move || extract(&arc, &xx))
                 .await
                 .map_err(|e| e.to_string())??;
-            roots_from_extracted(&x, &name, tid)
+            Ok((roots_from_extracted(&x, &name, tid)?, stamp))
         }
         ModKind::Pack => {
             let (url, pack_tid, size) = (m.source.raw_url(crate::pack::ZIP), m.files[0].src.clone(), m.size);
@@ -489,7 +498,7 @@ async fn do_prepare(app: &AppHandle, m: &catalog::ModEntry, tmp: &Path, tid: &st
             })
                 .await
                 .map_err(|e| e.to_string())??;
-            roots_from_extracted(&x, &m.name, tid)
+            Ok((roots_from_extracted(&x, &m.name, tid)?, m.stamp.clone()))
         }
     }
 }
@@ -517,7 +526,107 @@ pub async fn prepare_install(
     }
     let (tmp, token) = new_tmp(&app)?;
     let r = do_prepare(&app, &m, &tmp, &tid).await;
-    stage(&pending, tid, mod_id, m.version.clone(), tmp, token, r)
+    let p = PendingInstall { tid, mod_id, version: m.version.clone(), tmp, roots: vec![], stamp: None, replace: None };
+    stage(&pending, p, token, r)
+}
+
+/// Atualiza um item instalado com o pacote atual do mesmo mod (mesma pasta; estado ativo/inativo mantido).
+#[tauri::command]
+pub async fn prepare_update(
+    app: AppHandle,
+    cat: State<'_, crate::CatalogState>,
+    pending: State<'_, Pending>,
+    tid: String,
+    folder: String,
+) -> Result<Prepared, String> {
+    crate::emu::check_tid(&tid)?;
+    let emu = crate::resolve_emu(&app)?;
+    let item = load_manifest(&app)?
+        .into_iter()
+        .find(|i| i.emu == emu.kind && i.tid == tid && i.folder == folder)
+        .ok_or("Pasta não foi instalada pelo Eden Mod Manager")?;
+    let cached = cat.0.lock().as_ref().and_then(|c| c.mods.iter().find(|m| m.id == item.mod_id).cloned());
+    let gb_id = item.mod_id.strip_prefix("gamebanana:").and_then(|s| s.parse::<u64>().ok());
+    let m = match cached.or_else(|| crate::gamebanana::find_cached_mod(&item.mod_id)) {
+        Some(m) => m,
+        None => gb_id
+            .map(|id| crate::gamebanana::entry(id, item.name.clone(), Some(tid.clone())))
+            .ok_or("Mod não encontrado no catálogo")?,
+    };
+    let (tmp, token) = new_tmp(&app)?;
+    let (mut roots, stamp) = do_prepare(&app, &m, &tmp, &tid).await.map_err(|e| {
+        let _ = std::fs::remove_dir_all(&tmp);
+        e
+    })?;
+    roots.retain(|r| r.destination == item.destination);
+    if roots.is_empty() {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err("O pacote novo tem outro formato. Remova o mod e instale de novo.".into());
+    }
+    let p = PendingInstall {
+        tid, mod_id: item.mod_id, version: m.version, tmp, roots: vec![], stamp,
+        replace: Some(item.folder),
+    };
+    stage(&pending, p, token, Ok((roots, None)))
+}
+
+/// Itens instalados no emulador atual cujo arquivo atual no site/fonte é mais novo que o instalado.
+#[derive(Serialize)]
+pub struct ModUpdate {
+    tid: String,
+    folder: String,
+}
+
+/// Compara o mod com o arquivo atual só quando o arquivo dele é mais recente que a instalação:
+/// uma variante antiga escolhida pelo autor ou lista reordenada não vira aviso.
+fn newer_file(stamp: Option<&str>, installed_at: u64, url: &str, added: u64) -> bool {
+    stamp != Some(url) && added > installed_at
+}
+
+#[tauri::command]
+pub async fn check_mod_updates(app: AppHandle, cat: State<'_, crate::CatalogState>) -> Result<Vec<ModUpdate>, String> {
+    let emu = crate::resolve_emu(&app)?;
+    let items: Vec<_> = load_manifest(&app)?
+        .into_iter()
+        .filter(|i| i.emu == emu.kind && i.destination != Destination::Save)
+        .filter(|i| item_location(&emu, i).is_ok_and(|(p, _)| p.is_dir()))
+        .filter(|i| !i.mod_id.starts_with("local:"))
+        .collect();
+    if items.is_empty() {
+        return Ok(Vec::new());
+    }
+    let catalog_stamps: HashMap<String, String> = {
+        let lock = cat.0.lock();
+        let mods = lock.as_ref().map(|c| c.mods.as_slice()).unwrap_or(&[]);
+        items
+            .iter()
+            .filter_map(|i| {
+                mods.iter()
+                    .find(|m| m.id == i.mod_id)
+                    .and_then(|m| m.stamp.clone().map(|s| (i.mod_id.clone(), s)))
+            })
+            .collect()
+    };
+    let gb_ids: Vec<u64> = items
+        .iter()
+        .filter_map(|i| i.mod_id.strip_prefix("gamebanana:").and_then(|s| s.parse().ok()))
+        .collect();
+    let latest = if gb_ids.is_empty() { HashMap::new() } else { crate::gamebanana::latest_files(&gb_ids).await };
+    let mut out = Vec::new();
+    for i in items {
+        let changed = if let Some(id) = i.mod_id.strip_prefix("gamebanana:").and_then(|s| s.parse::<u64>().ok()) {
+            latest.get(&id).is_some_and(|(added, url)| newer_file(i.stamp.as_deref(), i.installed_at, url, *added))
+        } else {
+            match (i.stamp.as_deref(), catalog_stamps.get(&i.mod_id)) {
+                (Some(have), Some(now)) => have != now,
+                _ => false,
+            }
+        };
+        if changed {
+            out.push(ModUpdate { tid: i.tid, folder: i.folder });
+        }
+    }
+    Ok(out)
 }
 
 fn new_tmp(app: &AppHandle) -> Result<(PathBuf, String), String> {
@@ -534,26 +643,27 @@ fn new_tmp(app: &AppHandle) -> Result<(PathBuf, String), String> {
 /// Registra a instalação pendente, ou apaga a pasta temporária se a preparação falhou.
 fn stage(
     pending: &Pending,
-    tid: String,
-    mod_id: String,
-    version: Option<String>,
-    tmp: PathBuf,
+    mut p: PendingInstall,
     token: String,
-    roots: Result<Vec<Root>, String>,
+    r: Result<(Vec<Root>, Option<String>), String>,
 ) -> Result<Prepared, String> {
-    let roots = match roots {
-        Ok(r) if !r.is_empty() => r,
+    let (roots, stamp) = match r {
+        Ok((r, s)) if !r.is_empty() => (r, s),
         Ok(_) => {
-            let _ = std::fs::remove_dir_all(&tmp);
+            let _ = std::fs::remove_dir_all(&p.tmp);
             return Err("Layout do mod não reconhecido. Abra a página do mod.".into());
         }
         Err(e) => {
-            let _ = std::fs::remove_dir_all(&tmp);
+            let _ = std::fs::remove_dir_all(&p.tmp);
             return Err(e);
         }
     };
-    let is_save = roots.iter().any(|r| r.destination == Destination::Save);
-    let infos = roots
+    p.roots = roots;
+    p.stamp = p.stamp.or(stamp);
+    let is_save = p.roots.iter().any(|r| r.destination == Destination::Save);
+    let single = p.replace.is_some();
+    let infos = p
+        .roots
         .iter()
         .map(|r| RootInfo {
             key: r.key.clone(),
@@ -562,8 +672,8 @@ fn stage(
             destination: r.destination,
         })
         .collect();
-    pending.0.lock().insert(token.clone(), PendingInstall { tid, mod_id, version, tmp, roots });
-    Ok(Prepared { token, roots: infos, is_save })
+    pending.0.lock().insert(token.clone(), p);
+    Ok(Prepared { token, roots: infos, is_save, single })
 }
 
 /// Mod baixado pelo usuário (zip/7z/rar): extrai e segue o mesmo fluxo de escolha de variantes e `commit`.
@@ -572,15 +682,19 @@ pub async fn prepare_local(app: AppHandle, pending: State<'_, Pending>, tid: Str
     crate::emu::check_tid(&tid)?;
     let src = PathBuf::from(&path);
     let file = src.file_name().ok_or("Arquivo inválido")?.to_string_lossy().into_owned();
+    let (arc, name) = (src, stem(&file));
     let (tmp, token) = new_tmp(&app)?;
-    let (arc, out) = (src, tmp.join("x"));
-    let name = stem(&file);
+    let out = tmp.join("x");
     let selected_tid = tid.clone();
     let r = tauri::async_runtime::spawn_blocking(move || extract(&arc, &out).and_then(|_| roots_from_extracted(&out, &name, &selected_tid)))
         .await
         .map_err(|e| e.to_string())
         .and_then(|r| r);
-    stage(&pending, tid, format!("local:{file}"), None, tmp, token, r)
+    let (tmp, token) = new_tmp(&app)?;
+    let p = PendingInstall {
+        tid, mod_id: format!("local:{file}"), version: None, tmp, roots: vec![], stamp: None, replace: None,
+    };
+    stage(&pending, p, token, r.map(|roots| (roots, None)))
 }
 
 fn destination_dir(emu: &crate::emu::Emu, tid: &str, destination: Destination, disabled: bool) -> Result<PathBuf, String> {
@@ -879,12 +993,22 @@ fn commit(app: &AppHandle, p: PendingInstall, keys: &[String]) -> Result<Vec<Ins
                     emu: emu.kind, destination: root.destination, tid: p.tid.clone(),
                     folder: format!("save-{}", catalog::now_secs()),
                     mod_id: p.mod_id.clone(), root_key: root.key.clone(), name: root.name.clone(),
-                    version: p.version.clone(), installed_at: catalog::now_secs(),
+                    version: p.version.clone(), installed_at: catalog::now_secs(), stamp: p.stamp.clone(),
                 });
                 continue;
             }
-            let reinstall = manifest.iter().position(|i| i.emu == emu.kind && i.tid == p.tid
-                && i.destination == root.destination && i.mod_id == p.mod_id && i.root_key == root.key);
+            let reinstall = match &p.replace {
+                Some(folder) => Some(manifest.iter().position(|i| i.emu == emu.kind && i.tid == p.tid && i.folder == *folder)
+                    .ok_or("Pasta não foi instalada pelo Eden Mod Manager")?),
+                None => manifest.iter().position(|i| i.emu == emu.kind && i.tid == p.tid
+                    && i.destination == root.destination && i.mod_id == p.mod_id && i.root_key == root.key),
+            };
+            if p.replace.is_some()
+                && manifest.iter().enumerate().any(|(n, i)| Some(n) != reinstall && i.emu == emu.kind && i.tid == p.tid
+                    && i.destination == root.destination && i.mod_id == p.mod_id && i.root_key == root.key)
+            {
+                return Err("Esta variante já está instalada. Remova uma das cópias.".into());
+            }
             let old = reinstall.map(|pos| item_location(&emu, &manifest[pos])).transpose()?;
             let game_dir = destination_dir(&emu, &p.tid, root.destination, old.as_ref().is_some_and(|(_, on)| !on))?;
             let disabled_dir = destination_dir(&emu, &p.tid, root.destination, true)?;
@@ -927,7 +1051,7 @@ fn commit(app: &AppHandle, p: PendingInstall, keys: &[String]) -> Result<Vec<Ins
             done.push(Installed {
                 emu: emu.kind, destination: root.destination, tid: p.tid.clone(), folder,
                 mod_id: p.mod_id.clone(), root_key: root.key.clone(), name: root.name.clone(),
-                version: p.version.clone(), installed_at: catalog::now_secs(),
+                version: p.version.clone(), installed_at: catalog::now_secs(), stamp: p.stamp.clone(),
             });
         }
         manifest.extend(done.iter().cloned());
@@ -1292,7 +1416,7 @@ mod tests {
         let emu = crate::emu::Emu { kind: Kind::Ryujinx, dir: dir.clone() };
         let mut item = Installed { emu: Kind::Ryujinx, destination: Destination::Arcropolis, tid: SMASH_TID.into(),
             folder: "Chief".into(), mod_id: "local".into(), root_key: "Chief".into(), name: "Chief".into(),
-            version: None, installed_at: 0 };
+            version: None, installed_at: 0, stamp: None };
         assert!(check_arcropolis(&emu, SMASH_TID).unwrap_err().starts_with("Skyline/ARCropolis não encontrados"));
         assert!(!emu.sd_dir().join("ultimate").exists());
         for p in ["romfs/skyline/plugins/libarcropolis.nro", "exefs/subsdk9", "exefs/main.npdm"] {
@@ -1757,6 +1881,15 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn newer_file_needs_a_different_url_added_after_install() {
+        let url = "https://gamebanana.com/dl/2";
+        assert!(newer_file(None, 100, url, 200));
+        assert!(!newer_file(Some(url), 100, url, 200));
+        assert!(!newer_file(Some("https://gamebanana.com/dl/1"), 100, url, 90));
+        assert!(!newer_file(None, 200, url, 200));
+    }
 }
 
 #[derive(Default)]
@@ -1788,6 +1921,7 @@ pub async fn peek_archive(
     let r = do_prepare(&app, &m, &tmp, m.tid.as_deref().unwrap_or("")).await;
     let _ = std::fs::remove_dir_all(&tmp);
     let infos: Vec<RootInfo> = r?
+        .0
         .iter()
         .map(|r| RootInfo { key: r.key.clone(), name: r.name.clone(), file_count: r.files.len(), destination: r.destination })
         .collect();

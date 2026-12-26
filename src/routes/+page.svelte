@@ -9,7 +9,7 @@
     api, githubUrl, modPath, SOURCE_LABEL, norm,
     type Catalog, type Conflict, type Game, type InstalledView, type ModEntry, type NszOp, type Prepared, type RomFile,
     type Emu, type RootInfo, type Source, type UpdateCheck, type EmuDir, type StorageInfo,
-    type GbMod, type GbMore, type GbDetail, type FrameworkStatus,
+    type GbMod, type GbMore, type GbDetail, type FrameworkStatus, type ModUpdate,
   } from "$lib/api";
   import { EMU_HINT, EMU_NAME, i18n, locale, setLang, t, trErr, type Lang } from "$lib/i18n.svelte";
 
@@ -439,6 +439,7 @@
     if (selected && !games.some((g) => g.tid === selected!.tid)) selected = null;
     void loadCovers();
     if (games.length) void api.prefetchGamebanana(games.map((g) => ({ tid: g.tid, name: g.name }))).catch(() => {});
+    void loadModUpdates();
   }
 
   async function loadCatalog(force: boolean) {
@@ -461,6 +462,7 @@
     selected = null;
     installed = [];
     conflicts = [];
+    updates = [];
     roms = [];
     picked = [];
     nszLog = "";
@@ -596,12 +598,19 @@
     if (selected?.tid === tid) conflicts = c;
   }
 
-  /** Mod do catálogo com versão diferente da instalada (só quando as duas são conhecidas). */
-  const newer = (i: InstalledView) => {
-    const m = catalog?.mods.find((m) => m.id === i.modId);
-    return m?.version && i.version && m.version !== i.version ? m : undefined;
-  };
-
+  let updates = $state<ModUpdate[]>([]);
+  let updSeq = 0;
+  /** Checagem em segundo plano: falha de rede não vira aviso; só a resposta mais nova vale. */
+  async function loadModUpdates() {
+    const n = ++updSeq;
+    const r = await api.checkModUpdates().catch(() => []);
+    if (n === updSeq) updates = r;
+  }
+  function dropUpdates(done: ModUpdate[]) {
+    updates = updates.filter((u) => !done.some((d) => d.tid === u.tid && d.folder === u.folder));
+    void loadModUpdates();
+  }
+  const updCount = (tid: string) => updates.filter((u) => u.tid === tid).length;
   async function toggle(i: InstalledView) {
     if (busy) return;
     busy = true;
@@ -708,7 +717,7 @@
       openModal(saveDlg);
       return;
     }
-    if (only !== undefined) {
+    if (only !== undefined && p.roots.some((r) => r.key === only)) {
       await commit(p.token, [only]);
       return;
     }
@@ -728,6 +737,7 @@
     if (r) {
       const isSave = r.some((i) => i.destination === "save");
       notice = isSave ? t("saveInstalledNotice") : t(emu === "ryujinx" ? "installedNoticeRyu" : "installedNotice");
+      dropUpdates(r);
     }
     else failedId = installingId;
     await refreshInstalled();
@@ -770,7 +780,7 @@
     const item = removing;
     removing = null;
     removeDlg?.close();
-    await run(() => api.uninstall(item.tid, item.folder));
+    if ((await run(() => api.uninstall(item.tid, item.folder))) !== undefined) dropUpdates([item]);
     await refreshInstalled();
   }
 
@@ -1018,7 +1028,7 @@
                 <span class="avatar" aria-hidden="true">{#if g.icon}<img src={g.icon} alt="" />{:else}{initials(g.name ?? g.tid)}{/if}</span>
                 <span class="info">
                   <span class="name" title={g.name ?? g.tid}>{g.name ?? g.tid}</span>
-                  <span class="sub"><span title={t("tidTitle")}>{g.tid}</span>{#if g.isCompressed}<span class="badge warn" title={t("nszCompressedTitle")}>NSZ</span>{/if}{#if g.version}<span class="badge">{g.version}</span>{/if}</span>
+                  <span class="sub"><span title={t("tidTitle")}>{g.tid}</span>{#if g.isCompressed}<span class="badge warn" title={t("nszCompressedTitle")}>NSZ</span>{/if}{#if g.version}<span class="badge">{g.version}</span>{/if}{#if updCount(g.tid)}<span class="badge warn" title={t("updateCount", { n: updCount(g.tid) })}>{@render icon(ICON.update)}{updCount(g.tid)}</span>{/if}</span>
                 </span>
               </button>
             {:else}
@@ -1106,14 +1116,14 @@
             <section class="panel">
               <h3 class="panel-head">{t("installed")} <span class="count">{installed.length}</span><span class="spacer"></span><button class="icon-btn" disabled={busy} aria-label={t("addLocal")} title={t("addLocal")} onclick={installLocal}>{@render icon(ICON.plus)}</button><button class="icon-btn" aria-label={t("openModFolder")} title={t("openModFolder")} onclick={() => api.openModFolder(selected!.tid)}>{@render icon(ICON.folder)}</button></h3>
               {#each installed as i (i.folder)}
-                {@const up = newer(i)}
+                {@const up = updates.some((u) => u.tid === i.tid && u.folder === i.folder)}
                 <div class="row" class:off={!i.enabled}>
                   <div class="info">
                     <div class="name" title={i.folder}>{i.folder}</div>
                     <div class="sub" title={i.modId}>{i.modId}</div>
                   </div>
-                  {#if up}<span class="badge" title={t("updateAvailable", { v: up.version ?? "" })}>{i.version} → {up.version}</span>
-                    <button disabled={busy} onclick={() => install(up, i.rootKey)}>{t("updateMod")}</button>{/if}
+                  {#if up}<span class="badge warn" title={t("updateAvailable")}>{@render icon(ICON.update)}{t("updateAvailable")}</span>
+                    <button disabled={busy} onclick={() => stage(() => api.prepareUpdate(i.tid, i.folder), i.rootKey)}>{t("updateMod")}</button>{/if}
                   {#if i.destination === "save"}
                     <span class="badge">{t("saveBadge")}</span>
                   {:else}
@@ -1234,12 +1244,17 @@
 
   <dialog bind:this={dlg} class="modal" aria-labelledby="dlg-title" tabindex="-1" oncancel={(e) => { e.preventDefault(); cancel(); }}>
     {#if prepared}
-      <h3 id="dlg-title">{t("chooseTitle")}</h3>
-      <p class="muted">{t("chooseHint")}</p>
+      <h3 id="dlg-title">{prepared.single ? t("chooseUpdateTitle") : t("chooseTitle")}</h3>
+      <p class="muted">{prepared.single ? t("chooseUpdateHint") : t("chooseHint")}</p>
       <div class="rootlist">
         {#each prepared.roots as r (r.key)}
-          <label><input type="checkbox" bind:checked={checked[r.key]} /> {r.name}
-            <span class="muted">{t("filesCount", { n: r.fileCount })}</span></label>
+          {#if prepared.single}
+            <label><input type="radio" name="root" checked={checked[r.key] === true} onchange={() => (checked = { [r.key]: true })} /> {r.name}
+              <span class="muted">{t("filesCount", { n: r.fileCount })}</span></label>
+          {:else}
+            <label><input type="checkbox" bind:checked={checked[r.key]} /> {r.name}
+              <span class="muted">{t("filesCount", { n: r.fileCount })}</span></label>
+          {/if}
         {/each}
       </div>
       <div class="actions">
@@ -1248,7 +1263,7 @@
           class="primary"
           disabled={!prepared.roots.some((r) => checked[r.key])}
           onclick={() => commit(prepared!.token, prepared!.roots.filter((r) => checked[r.key]).map((r) => r.key))}
-        >{t("installSelected")}</button>
+        >{prepared?.single ? t("updateMod") : t("installSelected")}</button>
       </div>
     {/if}
   </dialog>
@@ -1532,7 +1547,7 @@
   .hint :global(.icon) { width: 28px; height: 28px; opacity: 0.6; }
   .icon { width: 16px; height: 16px; flex-shrink: 0; }
 
-  input:not([type="checkbox"]) { background: var(--input); color: inherit; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; box-sizing: border-box; width: 100%; font: inherit; }
+  input:not([type="checkbox"]):not([type="radio"]) { background: var(--input); color: inherit; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; box-sizing: border-box; width: 100%; font: inherit; }
   .search { display: flex; align-items: center; gap: 8px; width: min(360px, 100%); height: 34px; padding: 0 10px; box-sizing: border-box; border-radius: 8px; background: var(--input); border: 1px solid var(--border); color: var(--muted); flex-shrink: 0; }
   .search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   .search input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; padding: 0; border-radius: 0; }
@@ -1540,8 +1555,8 @@
 
   button { display: inline-flex; align-items: center; gap: 6px; background: var(--ghost); color: var(--ghost-fg); border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; white-space: nowrap; transition: background-color 0.15s, color 0.15s, transform 0.1s; }
   button:active:not(:disabled) { transform: translateY(1px); }
-  input[type="checkbox"] { accent-color: var(--fg); width: 15px; height: 15px; margin: 0; flex-shrink: 0; cursor: pointer; }
-  label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--fg); width: 15px; height: 15px; margin: 0; flex-shrink: 0; cursor: pointer; }
+  label:has(> :is(input[type="checkbox"], input[type="radio"])) { display: flex; align-items: center; gap: 8px; cursor: pointer; }
   button:hover:not(:disabled) { background: var(--ghost-hover); }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
   button.primary { background: var(--primary); color: var(--on-primary); font-weight: 600; padding: 7px 14px; }

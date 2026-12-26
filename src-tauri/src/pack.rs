@@ -93,14 +93,16 @@ pub async fn list() -> Result<Vec<ModEntry>, String> {
     }
     let (cd, _) = range(&client, &url, &format!("{cd_off}-{}", cd_off + cd_size - 1)).await?;
 
-    let mut sizes: BTreeMap<String, u64> = BTreeMap::new();
+    let mut sizes: BTreeMap<String, (u64, u64)> = BTreeMap::new();
     let mut p = 0;
     while p + 46 <= cd.len() && cd[p..p + 4] == [0x50, 0x4b, 0x01, 0x02] {
-        let (size, nl) = (le(&cd, p + 24, 4), le(&cd, p + 28, 2) as usize);
+        let (crc, size, nl) = (le(&cd, p + 16, 4), le(&cd, p + 24, 4), le(&cd, p + 28, 2) as usize);
         let (el, cl) = (le(&cd, p + 30, 2) as usize, le(&cd, p + 32, 2) as usize);
         let name = cd.get(p + 46..p + 46 + nl).ok_or_else(bad)?;
-        if let Some((tid, _)) = entry_tid(&String::from_utf8_lossy(name)) {
-            *sizes.entry(tid).or_default() += size;
+        if let Some((tid, rest)) = entry_tid(&String::from_utf8_lossy(name)) {
+            let e = sizes.entry(tid).or_insert((0, 0));
+            e.0 += size;
+            e.1 = crate::catalog::stamp_add(e.1, rest, &crc.to_string());
         }
         p += 46 + nl + el + cl;
     }
@@ -109,7 +111,7 @@ pub async fn list() -> Result<Vec<ModEntry>, String> {
     }
     Ok(sizes
         .into_iter()
-        .map(|(tid, size)| ModEntry {
+        .map(|(tid, (size, stamp))| ModEntry {
             id: format!("{}{tid}", Source::Ptbr.id_prefix()),
             files: vec![ModFile { src: tid.clone(), dest: String::new() }],
             tid: Some(tid),
@@ -119,6 +121,7 @@ pub async fn list() -> Result<Vec<ModEntry>, String> {
             size,
             group: "PT-BR".into(),
             source: Source::Ptbr,
+            stamp: Some(format!("{stamp:016x}")),
         })
         .collect())
 }

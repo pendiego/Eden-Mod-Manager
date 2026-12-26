@@ -51,7 +51,8 @@ export type Game = {
 };
 export type Destination = "emulator" | "arcropolis" | "save";
 export type RootInfo = { key: string; name: string; fileCount: number; destination?: Destination };
-export type Prepared = { token: string; roots: RootInfo[]; isSave?: boolean };
+export type Prepared = { token: string; roots: RootInfo[]; isSave?: boolean; single: boolean };
+export type ModUpdate = { tid: string; folder: string };
 export type Installed = {
   tid: string;
   folder: string;
@@ -121,6 +122,8 @@ export const api = {
   clearCache: () => invoke<void>("clear_cache"),
   removeTools: () => invoke<void>("remove_tools"),
   prepareInstall: (tid: string, modId: string) => invoke<Prepared>("prepare_install", { tid, modId }),
+  prepareUpdate: (tid: string, folder: string) => invoke<Prepared>("prepare_update", { tid, folder }),
+  checkModUpdates: () => invoke<ModUpdate[]>("check_mod_updates"),
   commitInstall: (token: string, keys: string[]) => invoke<Installed[]>("commit_install", { token, keys }),
   cancelInstall: (token: string) => invoke<void>("cancel_install", { token }),
   uninstall: (tid: string, folder: string) => invoke<void>("uninstall", { tid, folder }),
