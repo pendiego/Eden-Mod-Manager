@@ -1,5 +1,3 @@
-//! Início: a tela sem jogo aberto. Atualizações pendentes e a grade dos jogos.
-
 use gpui_kit::accesskit::Role;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _,
@@ -156,7 +154,6 @@ impl View {
             .child(avatar(
                 self.mods.covers.get(&g.tid.to_lowercase()).cloned(),
                 model::initials(&name),
-                // largura do cartão menos margens e bordas
                 134.,
                 p,
             ))

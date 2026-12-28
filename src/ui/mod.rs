@@ -59,13 +59,11 @@ pub(crate) enum Tab {
 pub(crate) type Pick = Rc<dyn Fn(&mut View, &mut Window, &mut Context<View>)>;
 pub(crate) type MenuItem = (String, bool, Pick);
 
-/// Acrescenta `items` a um menu. A ação roda depois de o menu fechar.
 pub(crate) fn menu_items(menu: PopupMenu, items: &[MenuItem], view: &WeakEntity<View>) -> PopupMenu {
     items.iter().fold(menu, |menu, (label, on, pick)| {
         let (pick, view) = (pick.clone(), view.clone());
         menu.item(PopupMenuItem::new(label.clone()).checked(*on).on_click(move |_, window, cx| {
             let (pick, view) = (pick.clone(), view.clone());
-            // o menu devolve o foco ao fechar: só depois disso um diálogo pode tomá-lo
             window.defer(cx, move |window, cx| {
                 view.update(cx, |v, cx| pick(v, window, cx)).ok();
             });
@@ -73,7 +71,6 @@ pub(crate) fn menu_items(menu: PopupMenu, items: &[MenuItem], view: &WeakEntity<
     })
 }
 
-/// Botão que abre um menu: rótulo e seta.
 pub(crate) fn menu_btn(id: impl Into<ElementId>, label: String, p: &Pal, cx: &App) -> Button {
     btn(id, Kind::Outline, p, cx)
         .accessibility_label(label.clone())
@@ -337,7 +334,6 @@ impl View {
         i18n::t(self.lang, self.emu_name(), k, vars)
     }
 
-    /// "1 jogo", "3 jogos"; com `zero`, um texto próprio para nenhum.
     pub(crate) fn count_text(&self, n: usize, zero: Option<K>, one: K, many: K) -> String {
         let k = match (n, zero) {
             (0, Some(zero)) => zero,
@@ -414,7 +410,6 @@ impl View {
 
     // ------------------------------------------------------------ desenho
 
-    /// Botão de menu com uma escolha marcada.
     pub(crate) fn select(
         &self,
         id: impl Into<ElementId>,
@@ -454,7 +449,6 @@ impl View {
         let no_emu = self.emu_dir.is_none();
         let refresh_tip = self.t(if self.loading_catalog { K::Refreshing } else { K::RefreshCatalog });
         let ico = |i| icon(i).size(u(dim::ICON_NAV)).into_any_element();
-        // o logotipo é branco: no tema claro precisa de um fundo escuro
         let mark = if p.dark {
             div().child(img(logo()).size(u(dim::LOGO)))
         } else {

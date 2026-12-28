@@ -563,7 +563,6 @@ pub(crate) async fn prepare_update(
 pub(crate) struct ModUpdate {
     pub(crate) tid: String,
     pub(crate) folder: String,
-    /// Variante instalada, para atualizar a mesma pasta.
     pub(crate) root_key: String,
 }
 
@@ -1136,7 +1135,6 @@ pub(crate) fn cancel_install(app: AppHandle, token: String) {
     }
 }
 
-/// Mods instalados por TID no emulador atual, para a biblioteca; mesmo critério de `list_installed`.
 pub(crate) fn installed_counts(app: AppHandle) -> Result<HashMap<String, usize>, String> {
     let emu = crate::app::resolve_emu(&app)?;
     let mut counts = HashMap::new();

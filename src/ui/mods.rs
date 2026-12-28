@@ -70,12 +70,18 @@ pub(crate) enum GbStatusKind {
     Empty,
 }
 
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) enum FwState {
+    Yuzu,
+    Ready,
+    Missing(String),
+}
+
 /// Uma linha da lista virtual do detalhe. Linhas iguais têm a mesma altura.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Row {
     NszAlert,
-    /// Skyline/ARCropolis do jogo: `None` = yuzu, que não tem ARCropolis; vazio = tudo instalado.
-    Fw { missing: Option<String> },
+    Fw(FwState),
     Installed { items: usize, conflicts: usize, updates: usize },
     SectionHead(Section),
     Mod { section: Section, ix: usize, subs: usize, last: bool },
@@ -84,7 +90,6 @@ pub(crate) enum Row {
     GbNotice,
     GbStatus(GbStatusKind),
     GbCards { row: usize, cols: usize },
-    /// "Mostrar mais", quando há mais cartões (`true`).
     GbMore(bool),
 }
 
@@ -92,7 +97,6 @@ pub(crate) struct ModsState {
     pub(crate) games: Vec<Game>,
     /// TID do jogo aberto.
     pub(crate) selected: Option<String>,
-    /// Mods instalados por TID, para a biblioteca.
     pub(crate) counts: HashMap<String, usize>,
     pub(crate) pane: Pane,
     pub(crate) installed: Vec<InstalledView>,
@@ -192,6 +196,17 @@ fn row_splice(old: &[Row], new: &[Row]) -> Option<(Range<usize>, usize)> {
     let end = old[start..].iter().rev().zip(new[start..].iter().rev()).take_while(|(a, b)| a == b).count();
     let (range, added) = (start..old.len() - end, new.len() - end - start);
     (!range.is_empty() || added > 0).then_some((range, added))
+}
+
+/// Quem está no topo continua no topo: uma faixa que chega depois (dependências) não pode nascer acima da tela.
+fn splice_rows(list: &ListState, old: &[Row], new: &[Row]) {
+    let Some((range, added)) = row_splice(old, new) else { return };
+    let top = list.logical_scroll_top();
+    let at_top = top.item_ix == 0 && top.offset_in_item == px(0.);
+    list.splice(range, added);
+    if at_top {
+        list.scroll_to(gpui_kit::ListOffset { item_ix: 0, offset_in_item: px(0.) });
+    }
 }
 
 fn card_cols(window_width: f32, zoom: f32) -> usize {
@@ -422,7 +437,6 @@ async fn load_updates(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> O
             (v.app.clone(), v.mods.updates_seq)
         })
         .ok()?;
-    // as contagens são só disco: aparecem antes de a rede responder
     let local = app.clone();
     let counts = block(move || install::installed_counts(local)).await.unwrap_or_default();
     this.update(cx, |v, cx| {
@@ -739,12 +753,14 @@ impl View {
     fn fw_row(&self) -> Option<Row> {
         let smash = self.is_smash();
         if smash && self.emu == Emu::Yuzu {
-            return Some(Row::Fw { missing: None });
+            return Some(Row::Fw(FwState::Yuzu));
         }
         let missing = self.fw_missing()?;
         let relevant = smash || self.mods.fw.as_ref().is_some_and(|f| f.needed);
-        let dismissed = missing.is_empty() && self.prefs.fw_ok_dismissed;
-        (relevant && !dismissed).then_some(Row::Fw { missing: Some(missing) })
+        if !relevant || (missing.is_empty() && self.prefs.fw_ok_dismissed) {
+            return None;
+        }
+        Some(Row::Fw(if missing.is_empty() { FwState::Ready } else { FwState::Missing(missing) }))
     }
 
     fn build_rows(&self, cols: usize) -> Vec<Row> {
@@ -823,9 +839,7 @@ impl View {
             return;
         }
         let rows = self.build_rows(cols);
-        if let Some((range, added)) = row_splice(&self.mods.rows, &rows) {
-            self.mods.list.splice(range, added);
-        }
+        splice_rows(&self.mods.list, &self.mods.rows, &rows);
         (self.mods.rows, self.mods.cols, self.mods.stale) = (rows, cols, false);
     }
 
@@ -997,7 +1011,6 @@ impl View {
         .detach();
     }
 
-    /// Atualiza um mod do jogo `tid`, na mesma pasta da variante já instalada.
     pub(super) fn update_mod(
         &mut self,
         tid: String,
@@ -1016,7 +1029,6 @@ impl View {
         self.run_updates(vec![(tid, folders)], window, cx);
     }
 
-    /// Atualiza as pastas de cada jogo (`(tid, pastas)`) e resume tudo num aviso só.
     pub(super) fn run_updates(&mut self, jobs: Vec<(String, Vec<String>)>, window: &mut Window, cx: &mut Context<Self>) {
         if jobs.is_empty() || !self.start_busy(cx) {
             return;
@@ -1114,13 +1126,11 @@ impl View {
 
     // ------------------------------------------------------------ desenho
 
-    /// Biblioteca e, ao lado, o jogo aberto (cabeçalho, abas e barra fixos) ou a Home.
     pub(crate) fn render_mods(&mut self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.sync_rows(window);
         let size = window.viewport_size();
         let width = f32::from(size.width) / self.zoom;
         let detail = self.emu_dir.is_some() && self.selected_game().is_some();
-        // Em janelas estreitas, o logotipo volta à biblioteca sem espremer o jogo.
         let library = !detail || width >= 850.;
         let stacked = library && width < 660.;
         let pane = div().id("workspace").flex().flex_col().flex_1().min_w_0().min_h_0().overflow_y_scroll();
@@ -1134,10 +1144,9 @@ impl View {
                 self.mods.list.clone(),
                 cx.processor(move |v: &mut View, ix: usize, _, cx| v.render_row(ix, &pal, cx)),
             );
-            // No Smash, as dependências vêm primeiro e a barra fica fixa abaixo da lista.
             let checklist = self.mods.pane == Pane::Installed
                 && self.is_smash()
-                && self.mods.rows.iter().any(|row| matches!(row, Row::Fw { missing: Some(list) } if !list.is_empty()));
+                && self.mods.rows.iter().any(|row| matches!(row, Row::Fw(FwState::Missing(_))));
             pane.children(self.render_header(p, cx))
                 .child(self.render_tabs(p, cx))
                 .when(!checklist, |d| d.child(self.render_toolbar(p, cx)))
@@ -1166,7 +1175,6 @@ impl View {
             .into_any_element()
     }
 
-    /// Passos para instalar Skyline e ARCropolis. O botão só aparece na aba Mods (o Guia só mostra os passos).
     pub(crate) fn render_fw_steps(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let missing = self.tab == Tab::Mods && self.fw_missing().is_some_and(|m| !m.is_empty());
         let mut install = missing.then(|| self.install_fw_btn(K::DependenciesInstallNow, p, cx));
@@ -1211,12 +1219,11 @@ impl View {
             .on_click(cx.listener(|v, _, window, cx| v.install_frameworks(window, cx)))
     }
 
-    /// Skyline/ARCropolis: passos (Smash), faixa (outros jogos) ou o aviso de instalado, que fecha de vez.
-    fn render_fw(&self, missing: Option<&str>, p: &Pal, cx: &mut Context<Self>) -> Div {
+    fn render_fw(&self, state: &FwState, p: &Pal, cx: &mut Context<Self>) -> Div {
         let smash = self.is_smash();
-        match missing {
-            None => notice(Tone::Warn, self.t(K::DependenciesYuzu), p),
-            Some("") => {
+        match state {
+            FwState::Yuzu => notice(Tone::Warn, self.t(K::DependenciesYuzu), p),
+            FwState::Ready => {
                 let text = self.t(if smash { K::DependenciesReady } else { K::SkylineReady });
                 let dismiss = self.icon_btn("dismiss-frameworks", Ico::X, K::Dismiss, p, cx).on_click(cx.listener(
                     |v, _, _, cx| {
@@ -1227,7 +1234,7 @@ impl View {
                 ));
                 action_notice(Tone::Ok, text, [dismiss], p)
             }
-            Some(list) if smash => div()
+            FwState::Missing(list) if smash => div()
                 .flex()
                 .flex_col()
                 .gap(u(sp::XL))
@@ -1257,7 +1264,7 @@ impl View {
                 )
                 .child(self.render_fw_steps(p, cx))
                 .child(div().text_size(u(font::SM)).text_color(p.muted).child(self.t(K::DependenciesOther))),
-            Some(list) => callout(Ico::Alert, self.tv(K::SkylineMissing, &[("list", list)]), p)
+            FwState::Missing(list) => callout(Ico::Alert, self.tv(K::SkylineMissing, &[("list", list)]), p)
                 .child(self.install_fw_btn(K::SkylineInstallNow, p, cx)),
         }
     }
@@ -1678,7 +1685,7 @@ impl View {
         };
         let body: AnyElement = match row {
             Row::NszAlert => self.render_nsz_alert(p, cx).into_any_element(),
-            Row::Fw { missing } => self.render_fw(missing.as_deref(), p, cx).into_any_element(),
+            Row::Fw(state) => self.render_fw(state, p, cx).into_any_element(),
             Row::Installed { .. } => self.render_installed(p, cx).into_any_element(),
             Row::SectionHead(s) => {
                 let k = match s {
@@ -2021,6 +2028,16 @@ mod tests {
     }
 
     #[test]
+    fn rows_inserted_above_the_top_stay_visible() {
+        let list = ListState::new(0, ListAlignment::Top, px(0.));
+        let old = [installed(1)];
+        splice_rows(&list, &[], &old);
+        list.scroll_to(gpui_kit::ListOffset { item_ix: 0, offset_in_item: px(0.) });
+        splice_rows(&list, &old, &[Row::Fw(FwState::Ready), installed(1)]);
+        assert_eq!(list.logical_scroll_top().item_ix, 0);
+    }
+
+    #[test]
     fn card_columns_follow_width_and_zoom() {
         assert_eq!(card_cols(1440., 1.), 3);
         assert_eq!(card_cols(900., 1.), 1);
@@ -2177,7 +2194,6 @@ mod window_tests {
             assert!(view.read(cx).outdated().is_empty());
             assert!(window.try_find("update-all").is_none());
 
-            // a faixa aparece já com uma atualização deste jogo
             view.update(cx, |v, cx| {
                 v.mods.updates.push(update(1, SMASH_TID));
                 v.mods_changed(cx);

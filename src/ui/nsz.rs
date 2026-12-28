@@ -184,7 +184,6 @@ impl NszState {
             })
             .collect();
         let top = self.list.logical_scroll_top();
-        // cabeçalho + grupos (ou o painel vazio)
         self.list.reset(1 + self.groups.len().max(1));
         self.list.scroll_to(top);
     }
@@ -490,7 +489,6 @@ impl View {
             .into_any_element()
     }
 
-    /// Item 0 é o cabeçalho; depois vêm os grupos, ou o painel vazio.
     fn render_nsz_item(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let p = &self.pal();
         let groups = self.nsz.groups.len();

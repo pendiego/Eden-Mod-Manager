@@ -234,7 +234,6 @@ impl View {
             .child(
                 div().flex_1().min_w(u(48.)).flex().justify_end().child(
                     btn("ob-skip", Kind::Ghost, p, cx)
-                        // o texto encosta na borda da coluna; o respiro do hover sai para fora
                         .mr(u(-sp::LG))
                         .accessibility_label(skip.clone())
                         .child(div().text_size(u(font::MD)).font_weight(FontWeight::NORMAL).child(skip))
@@ -514,7 +513,6 @@ impl View {
             )
             .child(div().text_size(u(font::LG)).font_weight(FontWeight::SEMIBOLD).child(name))
             .child(div().text_size(u(font::MD)).text_color(p.muted).child(count))
-            // sem pasta, a linha fica vazia para os três cartões alinharem
             .child(div().w_full().h(u(sp::XL)).children(path))
             .child(
                 btn(("ob-change", kind as usize), Kind::Ghost, p, cx)
@@ -612,7 +610,6 @@ fn title(text: String) -> gpui_kit::Div {
     div().text_size(u(font::XXL)).line_height(relative(1.2)).font_weight(FontWeight::SEMIBOLD).child(text)
 }
 
-/// Últimos dois componentes com "…" na frente; o caminho inteiro fica na dica.
 fn short_path(path: &str) -> String {
     const SEPS: [char; 2] = ['/', '\\'];
     let trimmed = path.trim_end_matches(SEPS);
@@ -664,7 +661,6 @@ mod window_tests {
         cx.update_window(window, |_, window, cx| {
             view.update(cx, |v, cx| {
                 v.set_zoom(2., cx);
-                // "Ir para meus jogos" tem de voltar para Mods, venha de onde vier
                 v.tab = Tab::Settings;
                 let ob = v.onboarding.as_mut().expect("assistente aberto");
                 ob.emus = vec![
@@ -707,7 +703,6 @@ mod window_tests {
             // yuzu não tem pasta: "Continuar" não avança
             window.click("ob-next", cx);
             assert_eq!(step(cx), Some(Step::Emulator));
-            // escolher o Eden (com pasta) libera o botão; com zoom 2 o cartão fica abaixo da dobra
             view.update(cx, |v, cx| v.set_zoom(1., cx));
             window.render_frame(cx);
             window.click(("ob-emu", Emu::Eden as usize), cx);

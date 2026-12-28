@@ -1,5 +1,3 @@
-//! Diálogos e gavetas laterais.
-
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -204,7 +202,6 @@ impl View {
         self.open_modal(ModalKind::Remove, window, cx);
     }
 
-    /// Gaveta com o detalhe de um cartão do GameBanana.
     pub(crate) fn open_gb_mod(&mut self, m: GbMod, window: &mut Window, cx: &mut Context<Self>) {
         self.dialogs.gb_mod = Some(m);
         self.open_drawer(DrawerKind::GbMod, window, cx);
@@ -282,11 +279,8 @@ impl View {
         .detach();
     }
 
-    // ------------------------------------------------------------ gavetas
-
     pub(crate) fn open_drawer(&mut self, kind: DrawerKind, window: &mut Window, cx: &mut Context<Self>) {
         let focus = cx.focus_handle();
-        // trocar de gaveta mantém para onde o foco volta
         let back_to = match self.dialogs.drawer.take() {
             Some(d) => d.back_to,
             None => window.focused(cx),
@@ -558,7 +552,6 @@ impl View {
                 meta.push(self.tv(K::GbUpdated, &[("date", &date)]));
             }
         }
-        // o que só o detalhe traz: "…" enquanto carrega, "–" se não vier
         let pending = if self.dialogs.gb_detail_err.is_some() { "–" } else { "…" };
         let downloads = detail.map_or_else(|| pending.into(), |d| model::compact(d.downloads, self.lang));
         let size = match detail {
@@ -897,7 +890,6 @@ mod window_tests {
     fn rail_opens_pages(cx: &mut TestAppContext) {
         let (window, view) = open(cx);
         cx.update_window(window, |_, window, cx| {
-            // A leitura do emulador roda fora do executor de teste.
             view.update(cx, |v, _| v.emu_ready = true);
             window.render_frame(cx);
             window.click("nav-settings", cx);
@@ -945,7 +937,6 @@ mod window_tests {
     fn drawers_keep_buttons_reachable_and_restore_focus(cx: &mut TestAppContext) {
         let (window, view) = open(cx);
         cx.simulate_window_resize(window, gpui_kit::size(px(900.), px(600.)));
-        // o primeiro botão de cada gaveta é o de fechar
         let drawers = [
             (DrawerKind::Saves, ["saves-close", "saves-now", "saves-open"]),
             (DrawerKind::GbMod, ["gbm-close", "gbm-install", "gbm-open"]),
@@ -984,7 +975,6 @@ mod window_tests {
         }
     }
 
-    /// Detalhe já em cache, com texto longo: sem rede.
     fn open_long_gb_mod(v: &mut View, window: &mut Window, cx: &mut Context<View>) {
         let entry = ModEntry {
             id: "gamebanana:1".into(),

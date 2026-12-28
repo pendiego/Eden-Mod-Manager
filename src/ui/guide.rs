@@ -1,5 +1,3 @@
-//! Página Guia.
-
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, IntoElement as _, ParentElement as _,
@@ -65,7 +63,6 @@ impl View {
         ];
         let steps = steps.into_iter().enumerate().map(|(ix, (i, title, body))| {
             panel(p)
-                // dois por linha; um só quando estreito
                 .flex_grow(1.)
                 .flex_basis(relative(0.4))
                 .min_w(u(240.))

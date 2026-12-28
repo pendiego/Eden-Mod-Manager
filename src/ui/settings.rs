@@ -1,5 +1,3 @@
-//! Página Ajustes e o esqueleto de seções que o Guia também usa.
-
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -19,7 +17,6 @@ use crate::prefs::{self, StorageInfo};
 const REPO: &str = "https://github.com/pendiego/Eden-Mod-Manager";
 const RELEASES: &str = "https://github.com/pendiego/Eden-Mod-Manager/releases/latest";
 
-/// Coluna do nome de cada seção; abaixo da largura útil (900) o cartão desce.
 const LABEL_W: f32 = 256.;
 const CARD_BASIS: f32 = 900. - LABEL_W - sp::PAGE;
 
@@ -41,7 +38,6 @@ impl View {
         self.refresh_settings(window, cx);
     }
 
-    /// Relê pastas e tamanhos; fora da página Ajustes não faz nada.
     pub(crate) fn refresh_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tab != Tab::Settings {
             return;
@@ -365,7 +361,6 @@ pub(super) fn page(
         .flex_col()
         .gap(u(gap))
         .p(u(if compact { sp::XL } else { sp::PAGE }));
-    // No zoom alto, a navegação rola junto com as seções em vez de apertar os controles.
     let (sidebar, body) = if compact { (None, body.child(nav)) } else { (Some(nav), body) };
     let body = body.children(sections);
     div()

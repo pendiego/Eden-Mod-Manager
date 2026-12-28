@@ -170,9 +170,7 @@ pub(crate) fn spinner(size: f32, cx: &App) -> Spinner {
 pub(crate) enum Kind {
     Default,
     Primary,
-    /// Contorno, sem fundo.
     Outline,
-    /// Ação de atualizar.
     Warn,
     Ghost,
     Danger,
@@ -181,14 +179,12 @@ pub(crate) enum Kind {
     Icon,
 }
 
-/// `(fundo, texto, hover, texto no hover)`.
 fn custom(id: impl Into<ElementId>, c: (Hsla, Hsla, Hsla, Hsla), cx: &App) -> Button {
     let (bg, fg, hover, hover_fg) = c;
     let variant = ButtonCustomVariant::new(cx).foreground(fg).hover(hover).hover_foreground(hover_fg).active(hover);
     Button::new(id).custom(variant).rounded(px(radius::MD * zoom(cx))).bg(bg).text_color(fg)
 }
 
-/// Botão do app (32 px). O rótulo vai em `.label(..)`, o ícone em `.lead(Ico)`; para desativar, `.off(cond)`.
 pub(crate) fn btn(id: impl Into<ElementId>, kind: Kind, p: &Pal, cx: &App) -> Button {
     let colors = match kind {
         Kind::Default => (p.badge, p.fg, p.ghost_hover, p.fg),
@@ -241,7 +237,6 @@ pub(crate) fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, on:
         .child(div().text_size(u(font::SM)).font_weight(FontWeight::MEDIUM).child(label))
 }
 
-/// Aba com contagem (número ou `spinner`). Quem chama põe `.on_click` (e `.test_support()` para testes).
 pub(crate) fn tab(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -279,7 +274,6 @@ pub(crate) fn tab(
         .child(div().h(u(sp::XXS)).when(on, |d| d.bg(p.fg)))
 }
 
-/// Chave liga/desliga. Quem chama põe `.on_click`; desativada: `.opacity(0.4)` sem `on_click`.
 pub(crate) fn switch(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, p: &Pal) -> Stateful<Div> {
     let (track, thumb) = if on { (p.primary, p.on_primary) } else { (p.sel, p.muted) };
     let focus = p.focus;
@@ -346,7 +340,6 @@ pub(crate) fn nav_item(
         .child(label)
 }
 
-/// Linha de ajuste: título e subtítulo à esquerda; os controles entram com `.child(..)`.
 pub(crate) fn setting_row(title: impl IntoElement, sub: Option<String>, last: bool, p: &Pal) -> Div {
     div()
         .flex()
@@ -368,7 +361,6 @@ pub(crate) fn setting_row(title: impl IntoElement, sub: Option<String>, last: bo
         )
 }
 
-/// Faixa de destaque com ícone e texto; os botões entram com `.child(..)`.
 pub(crate) fn callout(i: Ico, text: impl IntoElement, p: &Pal) -> Div {
     div()
         .flex()
@@ -388,7 +380,6 @@ pub(crate) fn callout(i: Ico, text: impl IntoElement, p: &Pal) -> Div {
 }
 
 pub(crate) trait BtnExt {
-    /// Ícone de 14 px antes do rótulo, a 8 px dele.
     fn lead(self, i: Ico) -> Self;
     /// Desativa também com opacidade (o kit só trocaria a cor do texto).
     fn off(self, disabled: bool) -> Self;

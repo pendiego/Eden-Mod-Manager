@@ -1,5 +1,3 @@
-//! Gaveta de backups do save do jogo aberto.
-
 use std::future::Future;
 
 use gpui_kit::prelude::FluentBuilder as _;

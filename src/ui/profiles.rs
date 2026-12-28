@@ -1,5 +1,3 @@
-//! Perfis de mods do jogo aberto: menu na barra de Instalados e diálogo.
-
 use std::rc::Rc;
 
 use gpui_kit::component::input::{InputEvent, InputState};
