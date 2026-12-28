@@ -60,7 +60,6 @@ pub(crate) enum Ico {
     Wrench,
     Puzzle,
     Zip,
-    Picture,
 }
 
 /// Ícone Phosphor (MIT): só o corpo do SVG, `viewBox` de 256.
@@ -110,7 +109,6 @@ static FLAG: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="M42.76 50A8 8 
 static WRENCH: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="M226.76 69a8 8 0 0 0-12.84-2.88l-40.3 37.19l-17.23-3.7l-3.7-17.23l37.19-40.3A8 8 0 0 0 187 29.24A72 72 0 0 0 88 96a72.3 72.3 0 0 0 6 28.94L33.79 177c-.15.12-.29.26-.43.39a32 32 0 0 0 45.26 45.26c.13-.13.27-.28.39-.42L131.06 162A72 72 0 0 0 232 96a71.6 71.6 0 0 0-5.24-27M160 152a56.14 56.14 0 0 1-27.07-7a8 8 0 0 0-9.92 1.77l-55.9 64.74a16 16 0 0 1-22.62-22.62L109.18 133a8 8 0 0 0 1.77-9.93a56 56 0 0 1 58.36-82.31l-31.2 33.81a8 8 0 0 0-1.94 7.1l5.66 26.33a8 8 0 0 0 6.14 6.14l26.35 5.66a8 8 0 0 0 7.1-1.94l33.81-31.2A56.06 56.06 0 0 1 160 152"/>"#);
 static PUZZLE: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="M220.27 158.54a8 8 0 0 0-7.7-.46a20 20 0 1 1 0-36.16a8 8 0 0 0 11.43-7.23V72a16 16 0 0 0-16-16h-36.22a35 35 0 0 0 .22-4a36.1 36.1 0 0 0-11.36-26.24a36 36 0 0 0-60.55 23.62a36.6 36.6 0 0 0 .14 6.62H64a16 16 0 0 0-16 16v32.22a35 35 0 0 0-4-.22a36.12 36.12 0 0 0-26.24 11.36a35.7 35.7 0 0 0-9.69 27a36.08 36.08 0 0 0 33.31 33.6a35.7 35.7 0 0 0 6.62-.14V208a16 16 0 0 0 16 16h144a16 16 0 0 0 16-16v-42.69a8 8 0 0 0-3.73-6.77M208 208H64v-42.69a8 8 0 0 0-11.43-7.23a20 20 0 1 1 0-36.16A8 8 0 0 0 64 114.69V72h46.69a8 8 0 0 0 7.23-11.43a20 20 0 1 1 36.16 0A8 8 0 0 0 161.31 72H208v32.23a35.7 35.7 0 0 0-6.62-.14A36 36 0 0 0 204 176a35 35 0 0 0 4-.22Z"/>"#);
 static ZIP: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="M184 144h-16a8 8 0 0 0-8 8v56a8 8 0 0 0 16 0v-8h8a28 28 0 0 0 0-56m0 40h-8v-24h8a12 12 0 0 1 0 24m-48-32v56a8 8 0 0 1-16 0v-56a8 8 0 0 1 16 0m-40 56a8 8 0 0 1-8 8H56a8 8 0 0 1-7-12l25.16-44H56a8 8 0 0 1 0-16h32a8 8 0 0 1 7 12l-25.21 44H88a8 8 0 0 1 8 8M213.66 82.34l-56-56A8 8 0 0 0 152 24H56a16 16 0 0 0-16 16v72a8 8 0 0 0 16 0V40h88v48a8 8 0 0 0 8 8h48v16a8 8 0 0 0 16 0V88a8 8 0 0 0-2.34-5.66M160 80V51.31L188.69 80Z"/>"#);
-static PICTURE: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="M216 40H40a16 16 0 0 0-16 16v144a16 16 0 0 0 16 16h176a16 16 0 0 0 16-16V56a16 16 0 0 0-16-16m0 16v102.75l-26.07-26.06a16 16 0 0 0-22.63 0l-20 20l-44-44a16 16 0 0 0-22.62 0L40 149.37V56ZM40 172l52-52l80 80H40Zm176 28h-21.37l-36-36l20-20L216 181.38zm-72-100a12 12 0 1 1 12 12a12 12 0 0 1-12-12"/>"#);
 
 /// Ícone com a cor do texto. Fora de botão, dar o tamanho com `.size(u(16.))`; dentro, o botão decide.
 pub(crate) fn icon(i: Ico) -> Icon {
@@ -150,7 +148,6 @@ pub(crate) fn icon(i: Ico) -> Icon {
         Ico::Wrench => &WRENCH,
         Ico::Puzzle => &PUZZLE,
         Ico::Zip => &ZIP,
-        Ico::Picture => &PICTURE,
     };
     icon.clone()
 }
@@ -543,18 +540,6 @@ pub(crate) fn flag(i: Option<Ico>, text: impl Into<SharedString>, bg: Hsla, p: &
         .child(text.into())
 }
 
-pub(crate) fn tag(text: impl Into<SharedString>, max_w: f32, p: &Pal) -> Div {
-    div()
-        .max_w(u(max_w))
-        .truncate()
-        .px(u(sp::MD))
-        .rounded(u(radius::SM))
-        .bg(p.badge)
-        .text_size(u(font::XS))
-        .font_weight(FontWeight::MEDIUM)
-        .child(text.into())
-}
-
 pub(crate) fn stat(i: Ico, text: impl Into<SharedString>) -> Div {
     div()
         .flex()
@@ -639,19 +624,6 @@ pub(crate) fn avatar(cover: Option<Arc<Image>>, initials: String, size: f32, p: 
             .font_weight(FontWeight::MEDIUM)
             .child(initials),
     }
-}
-
-/// Quem chama dá o tamanho (`.size_full()`, `.flex_1()`).
-pub(crate) fn empty_state(i: Ico, text: impl Into<SharedString>, p: &Pal) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap(u(sp::MD))
-        .text_color(p.muted)
-        .child(icon(i).size(u(dim::ICON_LG)).opacity(0.6))
-        .child(text.into())
 }
 
 /// Número de um passo; `on` destaca o atual.

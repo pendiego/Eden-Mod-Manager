@@ -79,13 +79,9 @@ macro_rules! dict {
 }
 
 dict! {
-    EdenLabel => "{emu}: {path}", "{emu}: {path}";
     NotFound => "não encontrado", "not found";
     Change => "Alterar…", "Change…";
     TabMods => "Mods", "Mods";
-    Games => "Jogos", "Games";
-    TabNsz => "Compressão (NSZ)", "Compression (NSZ)";
-    CatalogFrom => "Catálogo de {date}", "Catalog from {date}";
     RefreshCatalog => "Atualizar catálogo", "Refresh catalog";
     Refreshing => "Atualizando…", "Refreshing…";
     Language => "Idioma", "Language";
@@ -96,8 +92,6 @@ dict! {
     EdenDirTitle => "Pasta de dados do {emu}", "{emu} data folder";
     FilterGames => "Buscar jogos", "Search games";
     NoGames => "Nenhum jogo encontrado. Abra o {emu} e adicione sua pasta de jogos.", "No games found. Open {emu} and add your games folder.";
-    TidTitle => "ID do título (TID)", "Title ID (TID)";
-    SelectGame => "Selecione um jogo.", "Select a game.";
     Installed => "Instalados", "Installed";
     OpenModFolder => "Abrir pasta de mods", "Open mods folder";
     Remove => "Remover", "Remove";
@@ -107,7 +101,6 @@ dict! {
     NoInstalled => "Nenhum mod instalado pelo Eden Mod Manager.", "No mods installed by Eden Mod Manager.";
     AddLocal => "Instalar de arquivo", "Install from file";
     ModArchive => "Mod (zip, 7z, rar)", "Mod (zip, 7z, rar)";
-    UpdateAvailable => "Arquivo mais recente disponível", "Newer file available";
     UpdateCount => "{n} mod(s) com arquivo mais recente", "{n} mod(s) with a newer file";
     UpdateMod => "Atualizar", "Update";
     UpdateAll => "Atualizar todos", "Update all";
@@ -116,8 +109,6 @@ dict! {
     UpdatedFailed => "Falhas: {n}.", "Failures: {n}.";
     ChooseUpdateTitle => "Escolha a variante que substitui a instalada", "Choose the variant that replaces the installed one";
     ChooseUpdateHint => "O pacote mudou e tem mais de uma opção.", "The package changed and has more than one option.";
-    Enable => "Ativar", "Enable";
-    Disable => "Desativar", "Disable";
     ToggleHint => "Grava na configuração do emulador. Faça com o emulador fechado: ele sobrescreve a configuração ao sair.", "Written to the emulator config. Do it with the emulator closed: it overwrites its config on exit.";
     Conflict => "{folders}: {n} arquivo(s) em comum", "{folders}: {n} file(s) in common";
     Available => "Disponíveis", "Available";
@@ -126,10 +117,7 @@ dict! {
     SearchAll => "Buscar em todo o catálogo", "Search the whole catalog";
     FilterMods => "Buscar mods", "Search mods";
     SrcAll => "Todas as fontes", "All sources";
-    ViewLabel => "Origem dos mods", "Mod origin";
     ViewRepo => "Repositório", "Repository";
-    GbWarnTitle => "Conteúdo de terceiros.", "Third-party content.";
-    GbWarn => "Estes mods não fazem parte do repositório do Eden Mod Manager: são enviados por usuários e hospedados no GameBanana. O app apenas baixa o arquivo de lá e o instala, sem revisar o conteúdo. Instale só de autores em quem você confia.", "These mods are not part of the Eden Mod Manager repository: they are uploaded by users and hosted on GameBanana. The app only downloads the file from there and installs it, without reviewing it. Only install from authors you trust.";
     GbWarnShort => "Mod de terceiros hospedado no GameBanana, sem revisão.", "Third-party mod hosted on GameBanana, not reviewed.";
     NszCompressedTitle => "Jogo compactado (NSZ / XCZ)", "Compressed game (NSZ / XCZ)";
     NszCompressedDesc => "Emuladores não iniciam jogos compactados diretamente. Descomprima para .nsp/.xci para jogar.", "Emulators cannot launch compressed games directly. Decompress to .nsp/.xci to play.";
@@ -137,8 +125,6 @@ dict! {
     UpdatePackageFound => "Pacote de update registrado no emulador", "Update package registered in emulator";
     UpdatePackageUnregistered => "Pacote de update encontrado (não registrado no emulador)", "Update package found (not registered in emulator)";
     UpdatePackageUnregisteredTip => "O arquivo de update foi localizado, mas não pôde ser gravado na configuração do emulador.", "The update file was located, but could not be written to the emulator configuration.";
-    Dependencies => "Dependências externas", "External dependencies";
-    DependenciesNotice => "Alguns mods de Super Smash Bros. Ultimate exigem Skyline + ARCropolis. O app instala os dois automaticamente.", "Some Super Smash Bros. Ultimate mods require Skyline + ARCropolis. The app installs both automatically.";
     DependenciesIntro => "Mods de Smash que usam ARCropolis precisam dos dois na SD emulada. O app baixa as versões mais recentes do GitHub e não substitui arquivos existentes.", "Smash mods that use ARCropolis need both on the emulated SD card. The app downloads the latest versions from GitHub and doesn't overwrite existing files.";
     DependenciesYuzu => "yuzu não é compatível com ARCropolis. Use Eden para seguir este guia.", "yuzu does not support ARCropolis. Use Eden to follow this guide.";
     DependenciesRyujinx => "O suporte a Skyline e ARCropolis no Ryujinx é limitado. Confira a compatibilidade das versões e do mod; estes passos não garantem que ele funcione.", "Skyline and ARCropolis support on Ryujinx is limited. Check the versions and the mod for compatibility; these steps do not guarantee that it will work.";
@@ -146,7 +132,6 @@ dict! {
     DependenciesAuto => "Feche o jogo e o emulador antes. O app também instala o que faltar quando você instala ou ativa um mod ARCropolis.", "Close the game and the emulator first. The app also installs whatever is missing when you install or enable an ARCropolis mod.";
     DependenciesInstallNow => "Instalar Skyline + ARCropolis", "Install Skyline + ARCropolis";
     DependenciesReady => "Skyline e ARCropolis estão instalados na SD emulada.", "Skyline and ARCropolis are installed on the emulated SD card.";
-    DependenciesMissing => "Ainda não instalado: {list}. O app instala automaticamente ao instalar ou ativar um mod ARCropolis.", "Not installed yet: {list}. The app installs it automatically when you install or enable an ARCropolis mod.";
     SkylineMissing => "Ainda não instalado: {list}. Os mods deste jogo usam plugins do Skyline; o app instala automaticamente ao instalá-los ou ativá-los.", "Not installed yet: {list}. This game's mods use Skyline plugins; the app installs it automatically when you install or enable them.";
     SkylineReady => "O Skyline está instalado para este jogo.", "Skyline is installed for this game.";
     SkylineInstallNow => "Instalar Skyline", "Install Skyline";
@@ -164,14 +149,9 @@ dict! {
     OnlyMatchTip => "Mostrar só mods da versão {v} do jogo (mods sem versão continuam visíveis)", "Show only mods for game version {v} (mods without a version stay visible)";
     NothingMatches => "Nada com esses filtros.", "Nothing matches these filters.";
     GuideOpen => "Guia", "Guide";
-    Menu => "Menu", "Menu";
-    Settings => "Configurações", "Settings";
-    SetAppearance => "Aparência", "Appearance";
     SetMica => "Transparência da janela (Mica)", "Window transparency (Mica)";
-    SetUpdates => "Atualizações", "Updates";
     SetVersion => "Versão {v}", "Version {v}";
     SetAutoCheck => "Procurar atualizações ao abrir", "Check for updates on startup";
-    GbMode => "Mods do GameBanana", "GameBanana mods";
     GbCurated => "Curados", "Curated";
     GbAll => "Todos", "All";
     GbSortLikes => "Mais curtidos", "Most liked";
@@ -189,7 +169,6 @@ dict! {
     ConfirmNsfwOk => "Exibir conteúdo", "Show content";
     NsfwModWarn => "Mod identificado como conteúdo adulto (+18).", "Mod identified as adult content (18+).";
     CatAll => "Todos os tipos", "All types";
-    GbCategories => "Tipos de mods", "Mod types";
     GbLoading => "Buscando mods curados no GameBanana…", "Fetching curated GameBanana mods…";
     GbViews => "Visualizações", "Views";
     GbInstalled => "Instalado", "Installed";
@@ -213,14 +192,12 @@ dict! {
     SetCleared => "Cache limpo", "Cache cleared";
     SetNsz => "Ferramenta NSZ", "NSZ tool";
     SetNszNone => "Não baixada", "Not downloaded";
-    SetNszRemove => "Remover (baixa de novo no próximo uso)", "Remove (downloaded again on next use)";
     SetNszRemoved => "Ferramenta NSZ removida", "NSZ tool removed";
     SetAbout => "Sobre", "About";
     SetRepo => "Repositório", "Repository";
     SetReleases => "Versões", "Releases";
     SetLegal => "Não é afiliado à Nintendo nem a nenhum emulador. Use apenas com jogos e chaves que você possui legalmente.", "Not affiliated with Nintendo or any emulator project. Use it only with games and keys you legally own.";
     SetClose => "Fechar", "Close";
-    UpdCheck => "Procurar atualizações", "Check for updates";
     UpdTitle => "Versão {v} disponível", "Version {v} available";
     UpdBody => "Você está na versão {cur}. O Eden Mod Manager vai baixar a atualização e reiniciar.", "You're on version {cur}. Eden Mod Manager will download the update and restart.";
     UpdNow => "Atualizar e reiniciar", "Update and restart";
@@ -244,7 +221,6 @@ dict! {
     SaveInstalledNotice => "Save instalado com sucesso! Um backup do save anterior foi criado.", "Save installed successfully! A backup of the previous save was created.";
     SaveBadge => "Save", "Save";
     Saves => "Saves", "Saves";
-    SavesTitle => "Saves de {name}", "{name} saves";
     SavesHint => "Feche o {emu} antes de fazer backup ou restaurar. Ao restaurar, o save atual vira um novo backup.", "Close {emu} before backing up or restoring. When you restore, the current save becomes a new backup.";
     SavesNow => "Fazer backup agora", "Back up now";
     SavesRestore => "Restaurar", "Restore";
@@ -304,7 +280,6 @@ dict! {
     ObEmuTitle => "Qual emulador você usa?", "Which emulator do you use?";
     ObEmuText => "O app procurou as pastas de dados neste computador.", "The app looked for data folders on this computer.";
     ObEmuScanning => "Procurando emuladores…", "Looking for emulators…";
-    ObGames => "Jogos: {n}", "Games: {n}";
     ObReadyTitle => "Como instalar um mod", "How to install a mod";
     Ob1t => "Escolha um jogo", "Pick a game";
     Ob1b => "Os jogos do {emu} ficam na lista à esquerda. Falta algum? Abra-o uma vez no {emu}.", "Your {emu} games are in the list on the left. Missing one? Open it once in {emu}.";
@@ -312,12 +287,10 @@ dict! {
     Ob2b => "Os mods vêm do repositório e do GameBanana. Troque de origem nas abas.", "Mods come from the repository and GameBanana. Switch between them with the tabs.";
     Ob3t => "Ative ou desative quando quiser", "Turn mods on or off anytime";
     Ob3b => "Com o {emu} fechado, use a chave na lista de instalados.", "With {emu} closed, use the switch in the installed list.";
-    Ob3bRyu => "Com o Ryujinx fechado, use o botão na lista de instalados. Também dá para mudar no Ryujinx: botão direito no jogo → Gerenciar mods.", "With Ryujinx closed, use the button in the installed list. You can also change it in Ryujinx: right-click the game → Manage Mods.";
     Ob4t => "Comprimir jogos (opcional)", "Compress games (optional)";
     Ob4b => "A aba Comprimir reduz o tamanho dos arquivos. Não é preciso para instalar mods.", "The Compress tab makes game files smaller. You don't need it to install mods.";
     ObStep => "Etapa {n} de {total}", "Step {n} of {total}";
     ObBack => "Voltar", "Back";
-    ObNext => "Continuar", "Continue";
     ObFinish => "Ir para meus jogos", "Go to my games";
     ObSkip => "Pular", "Skip";
     Home => "Início", "Home";
@@ -589,8 +562,8 @@ mod tests {
             "romfs: 3 file(s) in common"
         );
         assert_eq!(
-            t(Lang::En, "Eden", K::EdenLabel, &[("path", "C:\\x")]),
-            "Eden: C:\\x"
+            t(Lang::En, "Eden", K::NoEdenHint, &[("path", "C:\\x")]),
+            "It is usually C:\\x. Open Eden once, then choose that folder."
         );
         assert_eq!(t(Lang::Pt, "Eden", K::OnlyMatch, &[]), "Só compatíveis com v");
         assert_eq!(t(Lang::Pt, "Eden", K::UpdLatest, &[("v", "0.5.0")]), "Você já está na versão mais recente (0.5.0)");

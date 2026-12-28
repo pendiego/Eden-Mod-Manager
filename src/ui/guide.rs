@@ -1,6 +1,6 @@
 //! Página Guia.
 
-use gpui_kit::test::TestSupportExt as _;
+use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, relative,

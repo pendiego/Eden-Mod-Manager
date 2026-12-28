@@ -10,12 +10,12 @@ use gpui_kit::{
 
 use super::theme::{self, Pal, dim, font, radius, sp, u};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, btn_lg, callout, check, chip, count, empty_state, flag, icon, logo,
+    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, btn_lg, callout, check, chip, count, flag, icon, logo,
     nav_item, notice, panel, panel_slice, progress_track, radio, search_box, seg, seg_btn, setting_row, small, spinner,
-    stat, step_number, switch, tab, tag, text_box,
+    stat, step_number, switch, tab, text_box,
 };
 
-const ICONS: [Ico; 36] = [
+const ICONS: [Ico; 35] = [
     Ico::Mods,
     Ico::Nsz,
     Ico::Search,
@@ -51,7 +51,6 @@ const ICONS: [Ico; 36] = [
     Ico::Wrench,
     Ico::Puzzle,
     Ico::Zip,
-    Ico::Picture,
 ];
 
 pub(crate) struct Gallery {
@@ -301,7 +300,6 @@ impl Gallery {
             .child(badge("OK", Tone::Ok, p))
             .child(badge("Warn", Tone::Warn, p))
             .child(count("12", p))
-            .child(tag("Category", 95., p))
             .child(div().text_color(p.muted).child(stat(Ico::Eye, "1.2k")))
             .child(avatar(None, "EM".into(), dim::AVATAR, p))
             .child(avatar(None, "EM".into(), dim::COVER, p))
@@ -398,7 +396,6 @@ impl Gallery {
                     .py(u(sp::MD))
                     .child("panel_slice"),
             )
-            .child(empty_state(Ico::Mods, "Nothing here", p).w(u(260.)).h(u(120.)))
     }
 }
 

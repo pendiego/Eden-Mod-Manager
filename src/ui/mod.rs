@@ -578,12 +578,6 @@ impl View {
             .into_any_element()
     }
 
-    /// "Catálogo de 25/12/2026", ou `None` sem catálogo.
-    pub(crate) fn catalog_date(&self) -> Option<String> {
-        let c = self.catalog.as_ref()?;
-        Some(self.tv(K::CatalogFrom, &[("date", &model::date(c.fetched_at as i64, self.lang))]))
-    }
-
     pub(crate) fn render_no_emu(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex_1()

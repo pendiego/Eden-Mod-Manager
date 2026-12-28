@@ -3,7 +3,7 @@
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::test::TestSupportExt as _;
+use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, relative,
