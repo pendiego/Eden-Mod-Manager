@@ -2,25 +2,25 @@
 //! As linhas entram na lista virtual de `mods.rs`.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::accesskit::Role;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Animation, AnimationExt as _, AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
-    ObjectFit, ParentElement as _, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img,
-    px, relative,
+    Animation, AnimationExt as _, AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement as _,
+    IntoElement, ObjectFit, ParentElement as _, StatefulInteractiveElement as _, Styled as _, StyledImage as _,
+    TestSupportExt as _, Window, div, img, px,
 };
 
 use super::model::{self, GbFilter, Sort};
-use super::mods::{GbStatusKind, Pane, Row, panel_head, panel_text};
-use super::theme::{Pal, font, radius, sp, u};
+use super::mods::{GbStatusKind, Pane, Row, panel_text};
+use super::theme::{Pal, dim, font, radius, sp, u};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, btn, count, flag, icon, panel_slice, progress_track, seg, seg_btn, spinner, stat, tag,
-    tip,
+    BtnExt as _, Ico, Kind, btn, flag, icon, panel, progress_track, search_box, spinner, stat, switch, tip,
 };
-use super::{View, back, confirm};
+use super::{MenuItem, Pick, View, back, confirm};
 use crate::gamebanana::{self, GbMod, GbMore};
 use crate::i18n::{self, K};
 use crate::{app, install};
@@ -238,10 +238,7 @@ impl View {
 
     pub(super) fn gb_rows(&self, cols: usize, rows: &mut Vec<Row>) {
         let gb = &self.gb;
-        rows.extend([Row::GbHead, Row::GbNotice]);
-        if gb.categories.len() > 1 || gb.filter.category != "all" {
-            rows.push(Row::GbCats(gb.categories.clone()));
-        }
+        rows.push(Row::GbNotice);
         let status = match gb.status {
             GbStatus::Loading => GbStatusKind::Loading,
             GbStatus::Error(_) => GbStatusKind::Error,
@@ -257,47 +254,94 @@ impl View {
         rows.push(Row::GbStatus(status));
     }
 
-    pub(super) fn render_gb_head(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
-        let mode = |id, k, on: bool| {
-            seg_btn(id, self.t(k), self.prefs.gb_all == on, p, cx)
-                .px(u(sp::LG))
-                .on_click(cx.listener(move |v, _, window, cx| v.set_gb_all(on, window, cx)))
-        };
-        panel_slice(true, false, p).child(
-            panel_head(p)
-                .child("GameBanana")
-                .when(self.gb.status == GbStatus::Ok, |d| d.child(count(self.gb.visible.len().to_string(), p)))
-                .child(div().flex_1())
-                .child(
-                    seg("gb-mode", self.t(K::GbMode), p)
-                        .child(mode("gb-curated", K::GbCurated, false))
-                        .child(mode("gb-all", K::GbAll, true)),
-                ),
-        )
+    pub(super) fn render_gb_notice(&self, p: &Pal) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(u(sp::MD))
+            .child(icon(Ico::Alert).size(u(dim::ICON_MD)).text_color(p.warn_fg))
+            .child(div().text_size(u(font::SM)).text_color(p.muted).child(self.t(K::GbWarnLine)))
     }
 
-    pub(super) fn render_gb_cats(&self, names: &[String], p: &Pal, cx: &mut Context<Self>) -> Div {
-        let current = self.gb.filter.category.as_str();
-        let cat = |ix: usize, label: String, key: &str| {
-            let n = self.gb.counts.get(key).copied().unwrap_or(0);
-            let key = key.to_string();
-            seg_btn(("cat", ix), label, current == key, p, cx).child(count(n.to_string(), p).opacity(0.7)).on_click(
-                cx.listener(move |v, _, _, cx| {
+    /// Busca, menus de tipo, ordem e modo, "Destaques" e o filtro NSFW.
+    pub(super) fn gb_toolbar(&self, bar: Div, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let f = &self.gb.filter;
+        let cats: Vec<MenuItem> = std::iter::once((self.t(K::CatAll), "all".to_string()))
+            .chain(self.gb.categories.iter().map(|c| (c.clone(), c.clone())))
+            .map(|(name, key)| {
+                let label = match self.gb.counts.get(&key) {
+                    Some(n) => format!("{name} ({n})"),
+                    None => name,
+                };
+                let on = f.category == key;
+                let pick: Pick = Rc::new(move |v, _, cx| {
                     v.gb.filter.category = key.clone();
                     v.gb_changed(cx);
-                }),
+                });
+                (label, on, pick)
+            })
+            .collect();
+        let cat = if f.category == "all" { self.t(K::CatAll) } else { f.category.clone() };
+
+        let sorts = [
+            (Sort::Likes, K::GbSortLikes),
+            (Sort::Newest, K::GbSortNewest),
+            (Sort::Views, K::GbSortViews),
+            (Sort::Downloads, K::GbSortDownloads),
+            (Sort::Name, K::GbSortName),
+        ];
+        let sort_label = sorts.iter().find(|(s, _)| *s == f.sort).map_or(K::GbSortLikes, |(_, k)| *k);
+        let sorts: Vec<MenuItem> = sorts
+            .into_iter()
+            .map(|(sort, k)| {
+                let pick: Pick = Rc::new(move |v, _, cx| v.set_gb_sort(sort, cx));
+                (self.t(k), f.sort == sort, pick)
+            })
+            .collect();
+
+        let modes: Vec<MenuItem> = [(false, K::GbCurated), (true, K::GbAll)]
+            .into_iter()
+            .map(|(all, k)| {
+                let pick: Pick = Rc::new(move |v, window, cx| v.set_gb_all(all, window, cx));
+                (self.t(k), self.prefs.gb_all == all, pick)
+            })
+            .collect();
+        let mode = self.t(if self.prefs.gb_all { K::GbAll } else { K::GbCurated });
+
+        let featured_on = f.featured;
+        let featured = self.t(K::GbFeaturedOnly);
+        let nsfw = self.t(K::FilterNsfw);
+        bar.child(search_box(&self.mods.search, self.t(K::FilterMods), p).flex_none().w(u(300.)))
+            .child(self.select("gb-cats", cat, cats, p, cx))
+            .child(self.select("sort", self.t(sort_label), sorts, p, cx))
+            .child(self.select("gb-mode", mode, modes, p, cx))
+            .child(
+                btn("featured", Kind::Outline, p, cx)
+                    .lead(Ico::Star)
+                    .accessibility_label(featured.clone())
+                    .child(div().text_size(u(font::MD)).child(featured))
+                    .toggled(featured_on)
+                    .when(featured_on, |b| b.bg(p.sel))
+                    .tooltip(self.t(K::GbFeaturedOnlyTip))
+                    .on_click(cx.listener(|v, _, _, cx| {
+                        v.gb.filter.featured = !v.gb.filter.featured;
+                        v.gb_changed(cx);
+                    })),
             )
-        };
-        panel_slice(false, false, p).child(
-            div().flex().px(u(sp::XL)).pt(u(sp::LG)).child(
-                seg("gb-cats", self.t(K::GbCategories), p)
-                    .flex_shrink(1.)
-                    .min_w_0()
-                    .flex_wrap()
-                    .child(cat(0, self.t(K::CatAll), "all"))
-                    .children(names.iter().enumerate().map(|(i, name)| cat(i + 1, name.clone(), name))),
-            ),
-        )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u(sp::MD))
+                    .px(u(sp::MD))
+                    .child(
+                        switch("nsfw", nsfw.clone(), self.prefs.hide_nsfw, p)
+                            .tooltip(tip(self.t(K::FilterNsfwTip)))
+                            .on_click(cx.listener(|v, _, window, cx| v.toggle_nsfw(window, cx)))
+                            .test_support(),
+                    )
+                    .child(div().text_size(u(font::MD)).text_color(p.fg_soft).child(nsfw)),
+            )
     }
 
     pub(super) fn render_gb_status(&self, kind: GbStatusKind, cols: usize, p: &Pal, cx: &mut Context<Self>) -> Div {
@@ -308,11 +352,11 @@ impl View {
                 let text = self.t(if self.prefs.gb_all { K::GbLoadingAll } else { K::GbLoading });
                 let cards = (0..SKELETONS.div_ceil(cols)).map(|row| {
                     let slots = row * cols..(row + 1) * cols;
-                    div().flex().gap(u(sp::LG)).children(slots.map(|n| {
+                    div().flex().gap(u(sp::XL)).children(slots.map(|n| {
                         div()
                             .flex_1()
-                            .h(u(238.))
-                            .rounded(u(radius::MD))
+                            .h(u(260.))
+                            .rounded(u(radius::LG))
                             .when(n < SKELETONS, |d| d.bg(p.ghost))
                     }))
                 });
@@ -374,21 +418,19 @@ impl View {
                 panel_text(self.t(k), p).into_any_element()
             }
         };
-        panel_slice(false, true, p).child(body)
+        panel(p).child(body)
     }
 
     pub(super) fn render_gb_more(&self, more: bool, p: &Pal, cx: &mut Context<Self>) -> Div {
         let left = self.gb.visible.len().saturating_sub(self.gb.shown).to_string();
-        panel_slice(false, true, p).flex().justify_center().pt(u(sp::LG)).when(more, |d| {
-            d.pt(u(sp::MD)).pb(u(sp::LG)).child(
-                btn("gb-more", Kind::Ghost, p, cx).label(self.tv(K::ShowMore, &[("n", &left)])).on_click(
-                    cx.listener(|v, _, _, cx| {
-                        v.gb.shown = v.gb.shown.saturating_add(PAGE);
-                        v.mods.stale = true;
-                        cx.notify();
-                    }),
-                ),
-            )
+        div().flex().justify_center().when(more, |d| {
+            d.child(btn("gb-more", Kind::Ghost, p, cx).label(self.tv(K::ShowMore, &[("n", &left)])).on_click(
+                cx.listener(|v, _, _, cx| {
+                    v.gb.shown = v.gb.shown.saturating_add(PAGE);
+                    v.mods.stale = true;
+                    cx.notify();
+                }),
+            ))
         })
     }
 
@@ -396,7 +438,7 @@ impl View {
         #[cfg(feature = "trace")]
         mark_cards();
         let shown = &self.gb.visible[..self.gb.visible.len().min(self.gb.shown)];
-        panel_slice(false, false, p).flex().gap(u(sp::LG)).px(u(sp::XL)).pt(u(sp::LG)).children((0..cols).map(|col| {
+        div().flex().gap(u(sp::XL)).children((0..cols).map(|col| {
             match shown.get(row * cols + col) {
                 Some(&i) => self.render_card(col, &self.gb.mods[i], p, cx),
                 None => div().flex_1().min_w_0().into_any_element(),
@@ -423,7 +465,7 @@ impl View {
             .w_full()
             .aspect_ratio(16. / 9.)
             .overflow_hidden()
-            .rounded_t(u(radius::MD))
+            .rounded_t(u(radius::LG))
             .bg(p.badge)
             .children(m.thumb.clone().map(|url| {
                 img(url)
@@ -432,7 +474,7 @@ impl View {
                     .top_0()
                     .left_0()
                     .size_full()
-                    .rounded_t(u(radius::MD))
+                    .rounded_t(u(radius::LG))
                     .object_fit(ObjectFit::Cover)
             }))
             .children(flag_badge)
@@ -449,60 +491,44 @@ impl View {
                 )
             });
 
+        let open_id = id.to_string();
+        let open = Rc::new(cx.listener(move |v, _: &ClickEvent, window, cx| {
+            if let Some(m) = v.gb.mods.iter().find(|m| m.entry.id == open_id).cloned() {
+                v.open_gb_mod(m, window, cx);
+            }
+        }));
+
         let meta = div()
             .flex()
             .items_center()
-            .justify_between()
             .gap(u(sp::MD))
-            .mx(u(sp::LG))
-            .mt(u(sp::XS))
-            .mb(u(sp::MD))
-            .h(u(18.))
+            .min_w_0()
             .text_size(u(font::SM))
             .text_color(p.muted)
-            .child(div().min_w_0().children(m.category.clone().map(|c| tag(c, 95., p))))
+            .children(m.category.clone().map(|c| div().min_w_0().truncate().child(c)))
+            .child(stat(Ico::Heart, model::compact(m.likes as u64, self.lang)).flex_none())
             .child(
-                div()
-                    .flex()
+                stat(Ico::Eye, model::compact(m.views as u64, self.lang))
                     .flex_none()
-                    .gap(u(sp::MD))
-                    .child(
-                        stat(Ico::Eye, model::compact(m.views as u64, self.lang))
-                            .id("views")
-                            .tooltip(tip(self.t(K::GbViews))),
-                    )
-                    .child(stat(Ico::Heart, model::compact(m.likes as u64, self.lang))),
+                    .id("views")
+                    .tooltip(tip(self.t(K::GbViews))),
             );
 
         let star = if m.featured { "★ " } else { "" };
-        let (focus, open_id) = (p.focus, id.to_string());
+        let focus = p.focus;
+        let click = open.clone();
         let main = div()
             .id("open")
             .role(Role::Button)
             .aria_label(m.entry.name.clone())
             .tab_index(0)
             .cursor_pointer()
-            .rounded_t(u(radius::MD))
+            .rounded_t(u(radius::LG))
             .focus_visible(|s| s.border_2().m(px(-2.)).border_color(focus)) // a margem devolve o espaço da borda
             .tooltip(tip(m.entry.name.clone()))
-            .on_click(cx.listener(move |v, _, window, cx| {
-                if let Some(m) = v.gb.mods.iter().find(|m| m.entry.id == open_id).cloned() {
-                    v.open_gb_mod(m, window, cx);
-                }
-            }))
+            .on_click(move |e, window, cx| click(e, window, cx))
             .child(picture)
-            .child(
-                div()
-                    .mx(u(sp::LG))
-                    .mt(u(sp::MD))
-                    .h(u(36.4))
-                    .line_height(relative(1.3))
-                    .line_clamp(2)
-                    .text_ellipsis()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(format!("{star}{}", m.entry.name)),
-            )
-            .child(meta);
+            .test_support();
 
         let label = if working {
             K::GbInstalling
@@ -517,7 +543,7 @@ impl View {
         let button = btn("install", Kind::Default, p, cx)
             .label(self.t(label))
             .when(working, |b| b.icon(spinner(12., cx)))
-            .when(installed && !working, |b| b.icon(icon(Ico::Check)))
+            .when(installed && !working, |b| b.lead(Ico::Check))
             .map(|b| if installed { b.disabled(true).opacity(0.9).text_color(p.ok) } else { b.off(self.busy) })
             .on_click(cx.listener(move |v, _, window, cx| {
                 if let Some(m) = v.gb.mods.iter().find(|m| m.entry.id == install_id) {
@@ -526,7 +552,28 @@ impl View {
                 }
             }));
 
-        let (hover, shadow) = (p.ghost_hover, p.shadow());
+        let footer = div()
+            .flex()
+            .items_center()
+            .gap(u(sp::LG))
+            .h(u(80.))
+            .px(u(sp::LG))
+            .child(
+                div()
+                    .id("info")
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(u(sp::MD))
+                    .cursor_pointer()
+                    .on_click(move |e, window, cx| open(e, window, cx))
+                    .child(div().truncate().font_weight(FontWeight::MEDIUM).child(format!("{star}{}", m.entry.name)))
+                    .child(meta),
+            )
+            .child(div().flex_none().child(button));
+
+        let (hover, shadow) = (p.ghost, p.shadow());
         let outline = if working { Some(p.accent) } else { failed.then_some(p.danger) };
         div()
             .id(("card", col))
@@ -535,14 +582,15 @@ impl View {
             .min_w_0()
             .flex()
             .flex_col()
-            .rounded(u(radius::MD))
-            .bg(p.ghost)
+            .rounded(u(radius::LG))
+            .bg(p.panel)
+            .border_1()
+            .border_color(p.border)
             .hover(move |s| s.bg(hover).shadow(shadow))
             .child(main)
-            .child(div().flex_1())
-            .child(div().flex().flex_col().mx(u(sp::LG)).mb(u(sp::MD)).child(button))
+            .child(footer)
             .children(outline.map(|c| {
-                div().absolute().top_0().left_0().size_full().rounded(u(radius::MD)).border_2().border_color(c)
+                div().absolute().top_0().left_0().size_full().rounded(u(radius::LG)).border_2().border_color(c)
             }))
             .into_any_element()
     }

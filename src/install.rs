@@ -563,6 +563,8 @@ pub(crate) async fn prepare_update(
 pub(crate) struct ModUpdate {
     pub(crate) tid: String,
     pub(crate) folder: String,
+    /// Variante instalada, para atualizar a mesma pasta.
+    pub(crate) root_key: String,
 }
 
 pub(crate) fn pick_root(roots: &[RootInfo], installed: Option<&str>) -> Option<String> {
@@ -653,7 +655,7 @@ pub(crate) async fn check_mod_updates(app: AppHandle) -> Result<Vec<ModUpdate>, 
             }
         };
         if changed {
-            out.push(ModUpdate { tid: i.tid, folder: i.folder });
+            out.push(ModUpdate { tid: i.tid, folder: i.folder, root_key: i.root_key });
         }
     }
     Ok(out)
@@ -1132,6 +1134,18 @@ pub(crate) fn cancel_install(app: AppHandle, token: String) {
     if let Some(p) = app.pending.0.lock().remove(&token) {
         let _ = std::fs::remove_dir_all(p.tmp);
     }
+}
+
+/// Mods instalados por TID no emulador atual, para a biblioteca; mesmo critério de `list_installed`.
+pub(crate) fn installed_counts(app: AppHandle) -> Result<HashMap<String, usize>, String> {
+    let emu = crate::app::resolve_emu(&app)?;
+    let mut counts = HashMap::new();
+    for item in load_manifest(&app)? {
+        if item.emu == emu.kind && item_location(&emu, &item).map(|(p, _)| p.is_dir()).unwrap_or(true) {
+            *counts.entry(item.tid).or_insert(0) += 1;
+        }
+    }
+    Ok(counts)
 }
 
 pub(crate) fn list_installed(app: AppHandle, tid: String) -> Result<Vec<InstalledView>, String> {

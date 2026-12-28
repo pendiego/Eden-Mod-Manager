@@ -18,18 +18,18 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, AppContext as _, AsyncWindowContext, Context, Div, ElementId, Entity, FontWeight, Image,
-    InteractiveElement as _, IntoElement, ListAlignment, ListState, ObjectFit, ParentElement as _, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _, StyledText, Subscription,
-    UniformListScrollHandle, WeakEntity, Window, div, img, list, px, uniform_list,
+    InteractiveElement as _, IntoElement, ListAlignment, ListState, ParentElement as _, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, TestSupportExt as _,
+    UniformListScrollHandle, WeakEntity, Window, div, list, px, relative, uniform_list,
 };
 
 use super::dialogs::ModalKind;
 use super::gb::GbStatus;
-use super::model::{self, RepoFilter, Sort};
+use super::model::{self, RepoFilter};
 use super::theme::{Pal, dim, font, radius, sp, u, zoom};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, count, icon, notice, panel_slice, search_box, seg, seg_btn,
-    small, spinner, tip,
+    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, btn_lg, callout, chip, icon, notice, panel, panel_slice,
+    search_box, small, spinner, step_number, switch, tab, tip,
 };
 use super::{MenuItem, Pick, Progress, Tab, View, back, block, confirm, file_dialog, images, menu_items, run};
 use crate::addons::Conflict;
@@ -50,6 +50,7 @@ const GAME_FILE_MISSING: &str = "Arquivo do jogo não encontrado nas pastas de j
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum Pane {
     #[default]
+    Installed,
     Repo,
     Gb,
 }
@@ -72,20 +73,18 @@ pub(crate) enum GbStatusKind {
 /// Uma linha da lista virtual do detalhe. Linhas iguais têm a mesma altura.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Row {
-    /// `Some(registrado)` quando há pacote de update.
-    Head { update: Option<bool> },
     NszAlert,
-    Installed { items: usize, conflicts: usize, updates: usize, profiles: Option<Vec<(String, bool)>> },
+    /// Skyline/ARCropolis do jogo: `None` = yuzu, que não tem ARCropolis; vazio = tudo instalado.
+    Fw { missing: Option<String> },
+    Installed { items: usize, conflicts: usize, updates: usize },
     SectionHead(Section),
     Mod { section: Section, ix: usize, subs: usize, last: bool },
     Empty(Section),
     Truncated,
-    GbHead,
     GbNotice,
-    GbCats(Vec<String>),
     GbStatus(GbStatusKind),
     GbCards { row: usize, cols: usize },
-    /// Fim do painel; `true` = com o botão "Mostrar mais".
+    /// "Mostrar mais", quando há mais cartões (`true`).
     GbMore(bool),
 }
 
@@ -196,11 +195,10 @@ fn row_splice(old: &[Row], new: &[Row]) -> Option<(Range<usize>, usize)> {
 }
 
 fn card_cols(window_width: f32, zoom: f32) -> usize {
-    const MIN_CARD: f32 = 200.;
-    const BORDERS: f32 = 2.;
-    let fixed = dim::RAIL + dim::SIDEBAR + 2. * sp::PAGE + 2. * sp::XL;
-    let usable = window_width - fixed * zoom - BORDERS;
-    (((usable + sp::LG * zoom) / ((MIN_CARD + sp::LG) * zoom)).floor() as usize).max(1)
+    const MIN_CARD: f32 = 250.;
+    let fixed = dim::RAIL + dim::SIDEBAR + 2. * sp::PAGE;
+    let usable = window_width - fixed * zoom;
+    (((usable + sp::XL * zoom) / ((MIN_CARD + sp::XL) * zoom)).floor() as usize).max(1)
 }
 
 fn source_label(s: Source) -> &'static str {
@@ -257,19 +255,7 @@ fn row_box(last: bool, p: &Pal) -> Div {
         .hover(move |s| s.bg(hover))
 }
 
-/// Cabeçalho de painel; o título e o resto entram com `.child(..)`.
-pub(super) fn panel_head(p: &Pal) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(u(sp::MD))
-        .px(u(sp::XL))
-        .py(u(sp::LG))
-        .border_b_1()
-        .border_color(p.border)
-        .text_size(u(font::MD))
-        .font_weight(FontWeight::MEDIUM)
-}
+
 
 pub(super) fn panel_text(text: impl IntoElement, p: &Pal) -> Div {
     div().px(u(sp::XL)).py(u(sp::LG)).text_color(p.muted).child(text)
@@ -438,6 +424,16 @@ async fn load_updates(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> O
             (v.app.clone(), v.mods.updates_seq)
         })
         .ok()?;
+    // as contagens são só disco: aparecem antes de a rede responder
+    let local = app.clone();
+    let counts = block(move || install::installed_counts(local)).await.unwrap_or_default();
+    this.update(cx, |v, cx| {
+        if v.mods.updates_seq == seq {
+            v.mods.counts = counts;
+            cx.notify();
+        }
+    })
+    .ok()?;
     let updates = back(install::check_mod_updates(app)).await.unwrap_or_default();
     this.update(cx, |v, cx| {
         if v.mods.updates_seq == seq {
@@ -555,7 +551,7 @@ async fn commit(
         cx.notify();
     })
     .ok()?;
-    reload_installed(this, cx).await?;
+    reload_installed(this, cx).await;
     load_updates(this, cx).await
 }
 
@@ -736,47 +732,62 @@ impl View {
         self.mods.pane = pane;
         self.mods.stale = true;
         // altura estimada do que ainda não foi medido, para a barra de rolagem não pular
-        let hint = if pane == Pane::Gb { 255. } else { 62. };
+        let hint = if pane == Pane::Gb { 276. } else { 60. };
         let _ = self.mods.list.clone().with_uniform_item_height(px(hint * self.zoom));
         self.ensure_ranks(cx);
         cx.notify();
     }
 
+    /// Linha de Skyline/ARCropolis da aba Instalados, quando há o que dizer.
+    fn fw_row(&self) -> Option<Row> {
+        let smash = self.is_smash();
+        if smash && self.emu == Emu::Yuzu {
+            return Some(Row::Fw { missing: None });
+        }
+        let missing = self.fw_missing()?;
+        let relevant = smash || self.mods.fw.as_ref().is_some_and(|f| f.needed);
+        let dismissed = missing.is_empty() && self.prefs.fw_ok_dismissed;
+        (relevant && !dismissed).then_some(Row::Fw { missing: Some(missing) })
+    }
+
     fn build_rows(&self, cols: usize) -> Vec<Row> {
         let m = &self.mods;
         let Some(game) = self.selected_game() else { return Vec::new() };
-        let mut rows = vec![Row::Head { update: game.update_file.is_some().then_some(game.update_registered) }];
+        let mut rows = Vec::new();
         if game.is_compressed {
             rows.push(Row::NszAlert);
         }
-        rows.push(Row::Installed {
-            items: m.installed.len(),
-            conflicts: m.conflicts.len(),
-            updates: self.outdated().len(),
-            profiles: self.profile_bar(),
-        });
-        if m.pane == Pane::Gb {
-            self.gb_rows(cols, &mut rows);
-            return rows;
-        }
-        let truncated = m.hits.len() > model::SEARCH_MAX;
-        for section in [Section::Available, Section::Possible, Section::SearchAll] {
-            let items = self.section(section);
-            if items.is_empty() {
-                if section == Section::Available {
-                    rows.extend([Row::SectionHead(section), Row::Empty(section)]);
-                }
-                continue;
+        match m.pane {
+            Pane::Installed => {
+                rows.extend(self.fw_row());
+                rows.push(Row::Installed {
+                    items: m.installed.len(),
+                    conflicts: m.conflicts.len(),
+                    updates: self.outdated().len(),
+                });
             }
-            rows.push(Row::SectionHead(section));
-            let more = truncated && section == Section::SearchAll;
-            let shown = if more { model::SEARCH_MAX } else { items.len() };
-            rows.extend(items[..shown].iter().enumerate().map(|(ix, &i)| {
-                let subs = self.subs(i).len();
-                Row::Mod { section, ix, subs, last: ix + 1 == shown && !more }
-            }));
-            if more {
-                rows.push(Row::Truncated);
+            Pane::Gb => self.gb_rows(cols, &mut rows),
+            Pane::Repo => {
+                let truncated = m.hits.len() > model::SEARCH_MAX;
+                for section in [Section::Available, Section::Possible, Section::SearchAll] {
+                    let items = self.section(section);
+                    if items.is_empty() {
+                        if section == Section::Available {
+                            rows.extend([Row::SectionHead(section), Row::Empty(section)]);
+                        }
+                        continue;
+                    }
+                    rows.push(Row::SectionHead(section));
+                    let more = truncated && section == Section::SearchAll;
+                    let shown = if more { model::SEARCH_MAX } else { items.len() };
+                    rows.extend(items[..shown].iter().enumerate().map(|(ix, &i)| {
+                        let subs = self.subs(i).len();
+                        Row::Mod { section, ix, subs, last: ix + 1 == shown && !more }
+                    }));
+                    if more {
+                        rows.push(Row::Truncated);
+                    }
+                }
             }
         }
         rows
@@ -872,6 +883,7 @@ impl View {
     /// Situação do Skyline e do ARCropolis. Também roda quando a janela ganha foco.
     pub(crate) fn refresh_fw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tid = self.mods.selected.clone().filter(|_| !(self.is_smash() && self.emu == Emu::Yuzu));
+        self.mods.stale = true;
         let Some(tid) = tid else {
             self.mods.fw = None;
             return;
@@ -882,6 +894,7 @@ impl View {
             this.update(cx, |v, cx| {
                 if v.mods.selected.as_deref() == Some(tid.as_str()) {
                     v.mods.fw = fw;
+                    v.mods.stale = true;
                     cx.notify();
                 }
             })
@@ -981,31 +994,55 @@ impl View {
         cx.spawn_in(window, async move |this, cx| {
             run(&this, cx, block(move || install::uninstall(app, tid, folder))).await;
             this.update(cx, |v, _| v.idle()).ok()?;
-            reload_installed(&this, cx).await?;
+            reload_installed(&this, cx).await;
             load_updates(&this, cx).await
         })
         .detach();
     }
 
-    fn update_mod(&mut self, folder: String, root_key: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(tid) = self.mods.selected.clone() else { return };
+    /// Atualiza um mod do jogo `tid`, na mesma pasta da variante já instalada.
+    pub(super) fn update_mod(
+        &mut self,
+        tid: String,
+        folder: String,
+        root_key: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let job = install::prepare_update(self.app.clone(), tid, folder);
         cx.spawn_in(window, async move |this, cx| stage(&this, cx, job, Some(root_key)).await).detach();
     }
 
     fn update_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(tid), folders) = (self.mods.selected.clone(), self.outdated()) else { return };
-        if !self.start_busy(cx) {
+        let folders = self.outdated();
+        let Some(tid) = self.mods.selected.clone().filter(|_| !folders.is_empty()) else { return };
+        self.run_updates(vec![(tid, folders)], window, cx);
+    }
+
+    /// Atualiza as pastas de cada jogo (`(tid, pastas)`) e resume tudo num aviso só.
+    pub(super) fn run_updates(&mut self, jobs: Vec<(String, Vec<String>)>, window: &mut Window, cx: &mut Context<Self>) {
+        if jobs.is_empty() || !self.start_busy(cx) {
             return;
         }
-        let job = install::update_mods(self.app.clone(), tid.clone(), folders);
+        let app = self.app.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let report = run(&this, cx, back(async move { Ok(job.await) })).await?;
+            let (mut updated, mut needs_choice, mut errors) = (0, 0, Vec::new());
+            for (tid, folders) in jobs {
+                let job = install::update_mods(app.clone(), tid.clone(), folders);
+                let report = run(&this, cx, back(async move { Ok(job.await) })).await?;
+                this.update(cx, |v, _| {
+                    v.mods.updates.retain(|u| u.tid != tid || !report.updated_folders.contains(&u.folder));
+                })
+                .ok()?;
+                updated += report.updated_folders.len();
+                needs_choice += report.needs_choice;
+                errors.extend(report.errors);
+            }
             this.update(cx, |v, cx| {
-                let failed = report.errors.len();
+                let failed = errors.len();
                 let parts = [
-                    (report.updated_folders.len(), K::UpdatedMods),
-                    (report.needs_choice, K::UpdatedChoose),
+                    (updated, K::UpdatedMods),
+                    (needs_choice, K::UpdatedChoose),
                     // uma falha só já aparece inteira no erro
                     (if failed > 1 { failed } else { 0 }, K::UpdatedFailed),
                 ];
@@ -1015,13 +1052,12 @@ impl View {
                     .map(|(n, k)| v.tv(k, &[("n", &n.to_string())]))
                     .collect();
                 v.notice = (!text.is_empty()).then(|| text.join(" "));
-                v.error = report.errors.into_iter().next();
-                v.mods.updates.retain(|u| u.tid != tid || !report.updated_folders.contains(&u.folder));
+                v.error = errors.into_iter().next();
                 v.idle();
                 cx.notify();
             })
             .ok()?;
-            reload_installed(&this, cx).await?;
+            reload_installed(&this, cx).await;
             load_updates(&this, cx).await
         })
         .detach();
@@ -1081,7 +1117,7 @@ impl View {
 
     // ------------------------------------------------------------ desenho
 
-    /// Lista de jogos, filtros, aviso de frameworks e a lista virtual do detalhe.
+    /// Biblioteca e, ao lado, o jogo aberto (cabeçalho, abas e barra fixos) ou a Home.
     pub(crate) fn render_mods(&mut self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.sync_rows(window);
         let pane = div().flex().flex_col().flex_1().min_w_0().min_h_0();
@@ -1095,21 +1131,113 @@ impl View {
                 self.mods.list.clone(),
                 cx.processor(move |v: &mut View, ix: usize, _, cx| v.render_row(ix, &pal, cx)),
             );
-            pane.child(self.render_filters(p, cx)).children(self.render_fw_notice(p, cx)).child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .child(rows.size_full().px(u(sp::PAGE)).pt(u(sp::XXL)).pb(u(sp::PAGE)))
-                    .vertical_scrollbar(&self.mods.list),
-            )
+            pane.children(self.render_header(p, cx))
+                .child(self.render_tabs(p, cx))
+                .child(self.render_toolbar(p, cx))
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .child(rows.size_full().px(u(sp::PAGE)).pb(u(sp::PAGE)))
+                        .vertical_scrollbar(&self.mods.list),
+                )
         };
         div().flex().flex_1().min_h_0().child(self.render_library(p, cx)).child(pane).into_any_element()
     }
 
-    /// Passos para instalar Skyline e ARCropolis.
-    pub(crate) fn render_fw_steps(&mut self, _p: &Pal, _cx: &mut Context<Self>) -> Div {
-        div()
+    /// Passos para instalar Skyline e ARCropolis. O botão só aparece na aba Mods (o Guia só mostra os passos).
+    pub(crate) fn render_fw_steps(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let missing = self.tab == Tab::Mods && self.fw_missing().is_some_and(|m| !m.is_empty());
+        let mut install = missing.then(|| self.install_fw_btn(K::DependenciesInstallNow, p, cx));
+        let steps = [
+            (1, K::DependenciesStep1, K::DependenciesAuto),
+            (2, K::DependenciesStep3, K::DependenciesVerify),
+            (3, K::DependenciesStep4, K::DependenciesInstall),
+        ];
+        panel(p).flex().flex_col().children(steps.map(|(n, title, text)| {
+            div()
+                .flex()
+                .gap(u(sp::XL))
+                .p(u(sp::XL))
+                .when(n > 1, |d| d.border_t_1().border_color(p.border_soft))
+                .child(step_number(n, n == 1, p))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(u(sp::MD))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(title)))
+                        .child(
+                            div()
+                                .max_w(u(720.))
+                                .text_size(u(font::MD))
+                                .line_height(u(20.))
+                                .text_color(p.muted)
+                                .child(self.t(text)),
+                        )
+                        .children(install.take().map(|b| div().flex().child(b))),
+                )
+        }))
+    }
+
+    fn install_fw_btn(&self, label: K, p: &Pal, cx: &mut Context<Self>) -> Button {
+        btn("install-frameworks", Kind::Primary, p, cx)
+            .label(self.t(label))
+            .off(self.busy)
+            .on_click(cx.listener(|v, _, window, cx| v.install_frameworks(window, cx)))
+    }
+
+    /// Skyline/ARCropolis: passos (Smash), faixa (outros jogos) ou o aviso de instalado, que fecha de vez.
+    fn render_fw(&self, missing: Option<&str>, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let smash = self.is_smash();
+        match missing {
+            None => notice(Tone::Warn, self.t(K::DependenciesYuzu), p),
+            Some("") => {
+                let text = self.t(if smash { K::DependenciesReady } else { K::SkylineReady });
+                let dismiss = self.icon_btn("dismiss-frameworks", Ico::X, K::Dismiss, p, cx).on_click(cx.listener(
+                    |v, _, _, cx| {
+                        v.prefs.fw_ok_dismissed = true;
+                        v.mods.stale = true;
+                        v.save_prefs(cx);
+                    },
+                ));
+                action_notice(Tone::Ok, text, [dismiss], p)
+            }
+            Some(list) if smash => div()
+                .flex()
+                .flex_col()
+                .gap(u(sp::XL))
+                .when(self.emu == Emu::Ryujinx, |d| {
+                    d.child(notice(Tone::Warn, self.t(K::DependenciesRyujinx), p))
+                })
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(u(sp::MD))
+                        .p(u(sp::XL))
+                        .rounded(u(radius::LG))
+                        .bg(p.warn_bg)
+                        .border_1()
+                        .border_color(p.warn_border)
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(self.tv(K::FwMissingTitle, &[("list", list)])))
+                        .child(
+                            div()
+                                .max_w(u(900.))
+                                .text_size(u(font::MD))
+                                .line_height(u(20.))
+                                .text_color(p.fg_soft)
+                                .child(self.t(K::DependenciesIntro)),
+                        ),
+                )
+                .child(self.render_fw_steps(p, cx))
+                .child(div().text_size(u(font::SM)).text_color(p.muted).child(self.t(K::DependenciesOther))),
+            Some(list) => callout(Ico::Alert, self.tv(K::SkylineMissing, &[("list", list)]), p)
+                .child(self.install_fw_btn(K::SkylineInstallNow, p, cx)),
+        }
     }
 
     fn render_game(&self, ix: usize, p: &Pal, cx: &Context<Self>) -> AnyElement {
@@ -1307,211 +1435,16 @@ impl View {
             .into_any_element()
     }
 
-    /// Botão de filtro que liga e desliga, com um visto quando ligado.
-    fn check_btn(&self, id: &'static str, label: String, on: bool, p: &Pal, cx: &Context<Self>) -> Button {
-        seg_btn(id, label, on, p, cx).when(on, |b| b.icon(icon(Ico::Check)))
-    }
-
-    fn render_filters(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
-        let pane = self.mods.pane;
-        let gb_count = match &self.gb.status {
-            GbStatus::Loading => spinner(10., cx).into_any_element(),
-            GbStatus::Ok => self.gb.mods.len().to_string().into_any_element(),
-            GbStatus::NotFound => "0".into_any_element(),
-            GbStatus::Error(_) => "!".into_any_element(),
-        };
-        let tab = |id, label: String, to: Pane, n: AnyElement| {
-            seg_btn(id, label, pane == to, p, cx)
-                .text_size(u(font::MD))
-                .child(count(n, p))
-                .on_click(cx.listener(move |v, _, _, cx| v.set_pane(to, cx)))
-        };
-        let tabs = seg("view", self.t(K::ViewLabel), p)
-            .child(tab("view-repo", self.t(K::ViewRepo), Pane::Repo, self.mods.available.len().to_string().into_any_element()))
-            .child(tab("view-gb", "GameBanana".into(), Pane::Gb, gb_count).when_some(
-                match &self.gb.status {
-                    GbStatus::Error(e) => Some(i18n::tr_err(self.lang, e)),
-                    _ => None,
-                },
-                |b, e| b.tooltip(e),
-            ));
-        let bar = div()
-            .flex()
-            .flex_none()
-            .flex_wrap()
-            .items_center()
-            .gap(u(sp::MD))
-            .px(u(sp::PAGE))
-            .py(u(sp::LG))
-            .border_b_1()
-            .border_color(p.border)
-            .child(tabs)
-            .child(
-                search_box(&self.mods.search, self.t(K::FilterMods), p)
-                    .flex_grow(1.)
-                    .flex_shrink(1.)
-                    .flex_basis(u(120.))
-                    .min_w(u(110.))
-                    .max_w(u(240.)),
-            );
-        if pane == Pane::Gb {
-            return self.gb_filters(bar, p, cx);
-        }
-        let sources =
-            [None, Some(Source::Official), Some(Source::Theboy181), Some(Source::Wiki), Some(Source::Ptbr)];
-        let sources = sources.into_iter().enumerate().map(|(i, s)| {
-            let label = match s {
-                None => self.t(K::SrcAll),
-                Some(Source::Official) => self.t(K::SrcOfficial),
-                Some(s) => source_label(s).into(),
-            };
-            seg_btn(("source", i), label, self.mods.source == s, p, cx).on_click(cx.listener(move |v, _, _, cx| {
-                v.mods.source = s;
-                v.mods_changed(cx);
-            }))
-        });
-        let version = self.selected_game().and_then(|g| g.version.as_deref());
-        bar.child(seg("sources", self.t(K::SrcAll), p).children(sources)).children(version.map(|ver| {
-            let hint = self.tv(K::OnlyMatchTip, &[("v", ver)]);
-            seg("versions", hint.clone(), p).child(
-                self.check_btn("only-match", self.tv(K::OnlyMatch, &[("v", ver)]), self.mods.only_match, p, cx)
-                    .tooltip(hint)
-                    .on_click(cx.listener(|v, _, _, cx| {
-                        v.mods.only_match = !v.mods.only_match;
-                        v.mods_changed(cx);
-                    })),
-            )
-        }))
-    }
-
-    fn gb_filters(&self, bar: Div, p: &Pal, cx: &mut Context<Self>) -> Div {
-        let sorts = [
-            (Sort::Likes, "sort-likes", K::GbSortLikes),
-            (Sort::Newest, "sort-newest", K::GbSortNewest),
-            (Sort::Views, "sort-views", K::GbSortViews),
-            (Sort::Downloads, "sort-downloads", K::GbSortDownloads),
-            (Sort::Name, "sort-name", K::GbSortName),
-        ];
-        let f = &self.gb.filter;
-        bar.child(seg("sort", self.t(K::GbMode), p).children(sorts.map(|(sort, id, k)| {
-            seg_btn(id, self.t(k), f.sort == sort, p, cx)
-                .on_click(cx.listener(move |v, _, _, cx| v.set_gb_sort(sort, cx)))
-        })))
-        .child(
-            seg("featured-group", self.t(K::GbFeaturedOnly), p).child(
-                self.check_btn("featured", format!("★ {}", self.t(K::GbFeaturedOnly)), f.featured, p, cx)
-                    .tooltip(self.t(K::GbFeaturedOnlyTip))
-                    .on_click(cx.listener(|v, _, _, cx| {
-                        v.gb.filter.featured = !v.gb.filter.featured;
-                        v.gb_changed(cx);
-                    })),
-            ),
-        )
-        .child(
-            seg("nsfw-group", self.t(K::FilterNsfw), p).child(
-                self.check_btn("nsfw", self.t(K::FilterNsfw), self.prefs.hide_nsfw, p, cx)
-                    .tooltip(self.t(K::FilterNsfwTip))
-                    .on_click(cx.listener(|v, _, window, cx| v.toggle_nsfw(window, cx))),
-            ),
-        )
-    }
-
-    /// Aviso de Skyline/ARCropolis. O de "instalado" some de vez ao fechar; o de "faltando" não fecha.
-    fn render_fw_notice(&self, p: &Pal, cx: &mut Context<Self>) -> Option<Div> {
-        let (smash, missing) = (self.is_smash(), self.fw_missing());
-        let ready = missing.as_deref() == Some("");
-        if !(smash || self.mods.fw.as_ref().is_some_and(|f| f.needed)) || (ready && self.prefs.fw_ok_dismissed) {
-            return None;
-        }
-        let text = match &missing {
-            None => self.t(K::DependenciesNotice),
-            Some(_) if ready => self.t(if smash { K::DependenciesReady } else { K::SkylineReady }),
-            Some(list) => {
-                self.tv(if smash { K::DependenciesMissing } else { K::SkylineMissing }, &[("list", list)])
-            }
-        };
-        let dependencies = smash.then(|| {
-            btn("dependencies", Kind::Default, p, cx)
-                .icon(icon(Ico::Help))
-                .label(self.t(K::Dependencies))
-                .on_click(cx.listener(|v, _, window, cx| v.open_dependencies(window, cx)))
-        });
-        let install = (missing.is_some() && !ready).then(|| {
-            btn("install-frameworks", Kind::Default, p, cx)
-                .label(self.t(if smash { K::DependenciesInstallNow } else { K::SkylineInstallNow }))
-                .off(self.busy)
-                .on_click(cx.listener(|v, _, window, cx| v.install_frameworks(window, cx)))
-        });
-        let dismiss = ready.then(|| {
-            self.icon_btn("dismiss-frameworks", Ico::X, K::Dismiss, p, cx).on_click(cx.listener(|v, _, _, cx| {
-                v.prefs.fw_ok_dismissed = true;
-                v.save_prefs(cx);
-            }))
-        });
-        let tone = if ready { Tone::Ok } else { Tone::Warn };
-        let buttons = [dependencies, install, dismiss].into_iter().flatten();
-        Some(action_notice(tone, text, buttons, p).flex_none().mx(u(sp::PAGE)).mt(u(sp::MD)))
-    }
-
-    fn icon_btn(&self, id: &'static str, i: Ico, k: K, p: &Pal, cx: &Context<Self>) -> Button {
-        btn(id, Kind::Icon, p, cx).icon(icon(i)).tooltip(self.t(k)).accessibility_label(self.t(k))
-    }
-
-    fn render_row(&self, ix: usize, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
-        let Some(row) = self.mods.rows.get(ix) else { return div().into_any_element() };
-        let starts_block =
-            matches!(row, Row::NszAlert | Row::Installed { .. } | Row::SectionHead(_) | Row::GbHead);
-        let body: AnyElement = match row {
-            Row::Head { update } => div().children(self.render_head(*update, p, cx)).into_any_element(),
-            Row::NszAlert => self.render_nsz_alert(p, cx).into_any_element(),
-            Row::Installed { .. } => self.render_installed(p, cx).into_any_element(),
-            Row::SectionHead(s) => {
-                let k = match s {
-                    Section::Available => K::Available,
-                    Section::Possible => K::Possible,
-                    Section::SearchAll => K::SearchAll,
-                };
-                let head = panel_head(p).child(self.t(k)).child(count(self.section(*s).len().to_string(), p));
-                panel_slice(true, false, p).child(head).into_any_element()
-            }
-            Row::Mod { section, ix, last, .. } => match self.section(*section).get(*ix) {
-                Some(&i) => panel_slice(false, *last, p).children(self.render_mod(i, *last, p, cx)).into_any_element(),
-                None => div().into_any_element(),
-            },
-            Row::Empty(_) => {
-                let filtered = !self.gb.filter.search.trim().is_empty()
-                    || self.mods.source.is_some()
-                    || self.mods.only_match;
-                let text = self.t(if filtered { K::NothingMatches } else { K::NoAvailable });
-                panel_slice(false, true, p).child(panel_text(text, p)).into_any_element()
-            }
-            Row::Truncated => {
-                let (shown, total) = (model::SEARCH_MAX.to_string(), self.mods.hits.len().to_string());
-                let text = self.tv(K::Showing, &[("shown", &shown), ("total", &total)]);
-                panel_slice(false, true, p).child(panel_text(text, p)).into_any_element()
-            }
-            Row::GbHead => self.render_gb_head(p, cx).into_any_element(),
-            Row::GbNotice => {
-                let text = strong_text(&self.t(K::GbWarnTitle), &format!(" {}", self.t(K::GbWarn)));
-                // `padding`, não margem: a margem do filho vazaria para fora do painel
-                panel_slice(false, false, p)
-                    .px(u(sp::XL))
-                    .pt(u(sp::LG))
-                    .child(notice(Tone::Warn, text, p))
-                    .into_any_element()
-            }
-            Row::GbCats(names) => self.render_gb_cats(names, p, cx).into_any_element(),
-            Row::GbStatus(kind) => self.render_gb_status(*kind, self.mods.cols, p, cx).into_any_element(),
-            Row::GbCards { row, cols } => self.render_gb_cards(*row, *cols, p, cx).into_any_element(),
-            Row::GbMore(more) => self.render_gb_more(*more, p, cx).into_any_element(),
-        };
-        div().id(("row", ix)).w_full().when(starts_block, |d| d.pt(u(sp::XXL))).child(body).into_any_element()
-    }
-
-    fn render_head(&self, update: Option<bool>, p: &Pal, cx: &mut Context<Self>) -> Option<Div> {
+    /// Capa, nome, versão e TID do jogo, mais Saves e Jogar.
+    fn render_header(&self, p: &Pal, cx: &mut Context<Self>) -> Option<Div> {
         let g = self.selected_game()?;
-        let cover = self.mods.covers.get(&g.tid.to_lowercase()).cloned();
-        let update = update.map(|registered| {
+        let name = g.name.as_ref().unwrap_or(&g.tid).clone();
+        let meta = match &g.version {
+            Some(v) => format!("v{v} · {}", g.tid),
+            None => g.tid.clone(),
+        };
+        let update = g.update_file.is_some().then(|| {
+            let registered = g.update_registered;
             let (i, k, color) = if registered {
                 (Ico::Check, K::UpdatePackageFound, p.ok)
             } else {
@@ -1522,59 +1455,248 @@ impl View {
                 .flex()
                 .items_center()
                 .gap(u(sp::XS))
-                .text_size(u(font::SM))
                 .text_color(color)
                 .child(icon(i).size(u(dim::ICON_SM)))
                 .child(self.t(k))
                 .when(!registered, |d| d.tooltip(tip(self.t(K::UpdatePackageUnregisteredTip))))
         });
+        let cover = self.mods.covers.get(&g.tid.to_lowercase()).cloned();
         Some(
             div()
                 .flex()
+                .flex_none()
                 .items_center()
-                .gap(u(sp::LG))
-                .children(cover.map(|c| {
-                    img(c).flex_none().size(u(56.)).rounded(u(radius::MD)).object_fit(ObjectFit::Cover)
-                }))
+                .gap(u(sp::XL))
+                .h(u(104.))
+                .px(u(sp::PAGE))
+                .child(avatar(cover, model::initials(&name), dim::COVER, p))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .gap(u(sp::XS))
+                        .gap(u(sp::MD))
+                        .child(
+                            name_line("game-name", name)
+                                .text_size(u(font::XL))
+                                .line_height(relative(1.15))
+                                .font_weight(FontWeight::SEMIBOLD),
+                        )
                         .child(
                             div()
-                                .text_size(u(font::XL))
-                                .line_height(gpui_kit::relative(1.15))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(g.name.as_ref().unwrap_or(&g.tid).clone()),
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap(u(sp::LG))
+                                .text_size(u(font::SM))
+                                .text_color(p.muted)
+                                .child(meta)
+                                .children(update),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .gap(u(sp::MD))
+                        .child(
+                            btn_lg("saves", Kind::Outline, p, cx)
+                                .icon(icon(Ico::Save))
+                                .label(self.t(K::Saves))
+                                .on_click(cx.listener(|v, _, window, cx| v.open_saves(window, cx))),
                         )
-                        .children(update),
-                )
-                .child(
-                    btn("saves", Kind::Default, p, cx)
-                        .icon(icon(Ico::Save))
-                        .label(self.t(K::Saves))
-                        .on_click(cx.listener(|v, _, window, cx| v.open_saves(window, cx))),
-                )
-                .child(
-                    btn("play", Kind::Primary, p, cx)
-                        .icon(icon(Ico::Play))
-                        .label(self.t(K::Play))
-                        .off(self.busy)
-                        .on_click(cx.listener(|_, _, window, cx| {
-                            cx.spawn_in(window, async move |this, cx| launch(&this, cx).await).detach();
-                        })),
+                        .child(
+                            btn_lg("play", Kind::Primary, p, cx)
+                                .icon(icon(Ico::Play))
+                                .label(self.t(K::Play))
+                                .off(self.busy)
+                                .on_click(cx.listener(|_, _, window, cx| {
+                                    cx.spawn_in(window, async move |this, cx| launch(&this, cx).await).detach();
+                                })),
+                        ),
                 ),
         )
+    }
+
+    fn render_tabs(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let pane = self.mods.pane;
+        let make = |id, label: String, to: Pane, n: AnyElement| {
+            tab(id, label, n, pane == to, p).on_click(cx.listener(move |v, _, _, cx| v.set_pane(to, cx)))
+        };
+        let gb_count = match &self.gb.status {
+            GbStatus::Loading => spinner(10., cx).into_any_element(),
+            GbStatus::Ok => self.gb.mods.len().to_string().into_any_element(),
+            GbStatus::NotFound => "0".into_any_element(),
+            GbStatus::Error(_) => "!".into_any_element(),
+        };
+        let installed = self.mods.installed.len().to_string().into_any_element();
+        let repo = self.mods.available.len().to_string().into_any_element();
+        let gb = make("view-gb", "GameBanana".into(), Pane::Gb, gb_count).when_some(
+            match &self.gb.status {
+                GbStatus::Error(e) => Some(i18n::tr_err(self.lang, e)),
+                _ => None,
+            },
+            |d, e| d.tooltip(tip(e)),
+        );
+        div()
+            .flex()
+            .flex_none()
+            .gap(u(sp::X3))
+            .px(u(sp::PAGE))
+            .border_b_1()
+            .border_color(p.border)
+            .child(make("view-installed", self.t(K::Installed), Pane::Installed, installed).test_support())
+            .child(make("view-repo", self.t(K::ViewRepo), Pane::Repo, repo).test_support())
+            .child(gb.test_support())
+    }
+
+    /// Barra fixa da aba atual.
+    fn render_toolbar(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let bar = div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .items_center()
+            .gap(u(sp::MD))
+            .px(u(sp::PAGE))
+            .pt(u(sp::XXL))
+            .pb(u(sp::XL));
+        match self.mods.pane {
+            Pane::Installed => self.installed_toolbar(bar, p, cx),
+            Pane::Repo => self.repo_toolbar(bar, p, cx),
+            Pane::Gb => self.gb_toolbar(bar, p, cx),
+        }
+    }
+
+    fn installed_toolbar(&self, bar: Div, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let add = self.t(K::AddLocal);
+        let folder = self.t(K::OpenModFolder);
+        bar.children(self.profile_bar().map(|profiles| self.render_profile_bar(profiles, p, cx))).child(
+            div()
+                .flex()
+                .gap(u(sp::MD))
+                .ml_auto()
+                .child(
+                    btn("add-local", Kind::Outline, p, cx)
+                        .icon(icon(Ico::Plus).size(u(dim::ICON_MD)))
+                        .accessibility_label(add.clone())
+                        .child(div().text_size(u(font::MD)).font_weight(FontWeight::NORMAL).child(add))
+                        .off(self.busy)
+                        .on_click(cx.listener(|v, _, window, cx| v.install_local(window, cx))),
+                )
+                .child(
+                    btn("open-folder", Kind::Outline, p, cx)
+                        .w(u(dim::CONTROL))
+                        .px(px(0.))
+                        .icon(icon(Ico::Folder).size(u(dim::ICON_MD)))
+                        .tooltip(folder.clone())
+                        .accessibility_label(folder)
+                        .on_click(cx.listener(|v, _, window, cx| v.open_folder(window, cx))),
+                ),
+        )
+    }
+
+    fn repo_toolbar(&self, bar: Div, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let sources =
+            [None, Some(Source::Official), Some(Source::Theboy181), Some(Source::Wiki), Some(Source::Ptbr)];
+        let sources = sources.into_iter().enumerate().map(|(i, s)| {
+            let label = match s {
+                None => self.t(K::SrcAll),
+                Some(Source::Official) => self.t(K::SrcOfficial),
+                Some(s) => source_label(s).into(),
+            };
+            chip(("source", i), label, self.mods.source == s, p, cx).on_click(cx.listener(move |v, _, _, cx| {
+                v.mods.source = s;
+                v.mods_changed(cx);
+            }))
+        });
+        let version = self.selected_game().and_then(|g| g.version.as_deref());
+        bar.child(search_box(&self.mods.search, self.t(K::FilterMods), p).flex_none().w(u(280.)))
+            .children(sources)
+            .children(version.map(|ver| {
+                let label = self.tv(K::OnlyMatch, &[("v", ver)]);
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u(sp::MD))
+                    .ml_auto()
+                    .child(div().text_size(u(font::MD)).text_color(p.fg_soft).child(label.clone()))
+                    .child(
+                        switch("only-match", label, self.mods.only_match, p)
+                            .tooltip(tip(self.tv(K::OnlyMatchTip, &[("v", ver)])))
+                            .on_click(cx.listener(|v, _, _, cx| {
+                                v.mods.only_match = !v.mods.only_match;
+                                v.mods_changed(cx);
+                            }))
+                            .test_support(),
+                    )
+            }))
+    }
+
+    fn icon_btn(&self, id: &'static str, i: Ico, k: K, p: &Pal, cx: &Context<Self>) -> Button {
+        btn(id, Kind::Icon, p, cx).icon(icon(i)).tooltip(self.t(k)).accessibility_label(self.t(k))
+    }
+
+    fn render_row(&self, ix: usize, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
+        let Some(row) = self.mods.rows.get(ix) else { return div().into_any_element() };
+        // o espaço entre blocos fica embaixo: não depende da posição, e a lista guarda as alturas
+        let gap = match row {
+            Row::SectionHead(_) => sp::MD,
+            Row::NszAlert | Row::Fw { .. } | Row::GbNotice | Row::GbCards { .. } | Row::Truncated | Row::Empty(_) => {
+                sp::XL
+            }
+            Row::Mod { last: true, .. } => sp::XL,
+            _ => 0.,
+        };
+        let body: AnyElement = match row {
+            Row::NszAlert => self.render_nsz_alert(p, cx).into_any_element(),
+            Row::Fw { missing } => self.render_fw(missing.as_deref(), p, cx).into_any_element(),
+            Row::Installed { .. } => self.render_installed(p, cx).into_any_element(),
+            Row::SectionHead(s) => {
+                let k = match s {
+                    Section::Available => K::Available,
+                    Section::Possible => K::Possible,
+                    Section::SearchAll => K::SearchAll,
+                };
+                div()
+                    .text_size(u(font::SM))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.muted)
+                    .child(self.t(k))
+                    .into_any_element()
+            }
+            Row::Mod { section, ix, last, .. } => match self.section(*section).get(*ix) {
+                Some(&i) => panel_slice(*ix == 0, *last, p)
+                    .children(self.render_mod(i, *section, *last, p, cx))
+                    .into_any_element(),
+                None => div().into_any_element(),
+            },
+            Row::Empty(_) => {
+                let filtered = !self.gb.filter.search.trim().is_empty()
+                    || self.mods.source.is_some()
+                    || self.mods.only_match;
+                let text = self.t(if filtered { K::NothingMatches } else { K::NoAvailable });
+                panel(p).child(panel_text(text, p)).into_any_element()
+            }
+            Row::Truncated => {
+                let (shown, total) = (model::SEARCH_MAX.to_string(), self.mods.hits.len().to_string());
+                let text = self.tv(K::Showing, &[("shown", &shown), ("total", &total)]);
+                panel_slice(false, true, p).child(panel_text(text, p)).into_any_element()
+            }
+            Row::GbNotice => self.render_gb_notice(p).into_any_element(),
+            Row::GbStatus(kind) => self.render_gb_status(*kind, self.mods.cols, p, cx).into_any_element(),
+            Row::GbCards { row, cols } => self.render_gb_cards(*row, *cols, p, cx).into_any_element(),
+            Row::GbMore(more) => self.render_gb_more(*more, p, cx).into_any_element(),
+        };
+        div().id(("row", ix)).w_full().pb(u(gap)).child(body).into_any_element()
     }
 
     fn render_nsz_alert(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let text =
             strong_text(&self.t(K::NszCompressedTitle), &format!(" — {}", self.t(K::NszCompressedDesc)));
         let open = btn("open-nsz", Kind::Default, p, cx)
-            .icon(icon(Ico::Nsz))
+            .lead(Ico::Nsz)
             .label(self.t(K::DecompressInNsz))
             .on_click(cx.listener(|v, _, window, cx| {
                 let filter = v.selected_game().map(|g| g.name.as_ref().unwrap_or(&g.tid).clone());
@@ -1583,88 +1705,147 @@ impl View {
         action_notice(Tone::Warn, text, [open], p)
     }
 
+    /// Faixa de atualizações, lista de instalados (com conflitos) e a nota de rodapé.
     fn render_installed(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let (items, conflicts) = (&self.mods.installed, &self.mods.conflicts);
         let total = items.len() + conflicts.len();
         let outdated = self.outdated().len();
-        let head = panel_head(p)
-            .child(self.t(K::Installed))
-            .child(count(items.len().to_string(), p))
-            .child(div().flex_1())
-            .when(outdated > 1, |d| {
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(sp::XL))
+            .when(outdated > 0, |d| {
+                let text = self.count_text(outdated, None, K::Newer1, K::NewerN);
                 d.child(
-                    btn("update-all", Kind::Default, p, cx)
-                        .label(self.tv(K::UpdateAll, &[("n", &outdated.to_string())]))
-                        .off(self.busy)
-                        .on_click(cx.listener(|v, _, window, cx| v.update_all(window, cx))),
+                    callout(Ico::ArrowUp, text, p).child(
+                        btn("update-all", Kind::Primary, p, cx)
+                            .label(self.t(K::UpdateAll))
+                            .off(self.busy)
+                            .on_click(cx.listener(|v, _, window, cx| v.update_all(window, cx))),
+                    ),
                 )
             })
             .child(
-                self.icon_btn("add-local", Ico::Plus, K::AddLocal, p, cx)
-                    .off(self.busy)
-                    .on_click(cx.listener(|v, _, window, cx| v.install_local(window, cx))),
+                panel(p)
+                    .flex()
+                    .flex_col()
+                    .when(total == 0, |d| {
+                        d.h(u(120.)).items_center().justify_center().text_color(p.muted).child(self.t(K::NoInstalled))
+                    })
+                    .children(
+                        items.iter().enumerate().map(|(n, i)| self.render_installed_row(n, i, n + 1 == total, p, cx)),
+                    )
+                    .children(conflicts.iter().enumerate().map(|(n, c)| {
+                        let files = c.count.to_string();
+                        let title =
+                            self.tv(K::Conflict, &[("folders", &c.folders.join(" × ")), ("n", &files)]);
+                        row_box(items.len() + n + 1 == total, p).child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(name_line(("conflict", n), title).text_color(p.danger))
+                                .child(sub_line(("sample", n), c.sample.clone(), p)),
+                        )
+                    })),
             )
-            .child(
-                self.icon_btn("open-folder", Ico::Folder, K::OpenModFolder, p, cx)
-                    .on_click(cx.listener(|v, _, window, cx| v.open_folder(window, cx))),
-            );
-        panel_slice(true, true, p)
-            .child(head)
-            .children(self.profile_bar().map(|profiles| self.render_profile_bar(profiles, p, cx)))
-            .when(items.is_empty(), |d| d.child(panel_text(self.t(K::NoInstalled), p)))
-            .children(items.iter().enumerate().map(|(n, i)| self.render_installed_row(n, i, n + 1 == total, p, cx)))
-            .children(conflicts.iter().enumerate().map(|(n, c)| {
-                let files = c.count.to_string();
-                let title = self.tv(K::Conflict, &[("folders", &c.folders.join(" × ")), ("n", &files)]);
-                row_box(items.len() + n + 1 == total, p).child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(name_line(("conflict", n), title).text_color(p.danger))
-                        .child(sub_line(("sample", n), c.sample.clone(), p)),
-                )
-            }))
+            .child(div().text_size(u(font::SM)).text_color(p.muted).child(self.t(K::InstalledHint)))
     }
 
-    fn render_installed_row(&self, n: usize, i: &InstalledView, last: bool, p: &Pal, cx: &Context<Self>) -> Stateful<Div> {
+    /// Origem do mod pelo prefixo do id.
+    fn mod_source(&self, mod_id: &str) -> String {
+        if mod_id.starts_with("local:") {
+            return self.t(K::SrcLocal);
+        }
+        [Source::Theboy181, Source::Wiki, Source::Ptbr, Source::Gamebanana]
+            .into_iter()
+            .find(|s| mod_id.starts_with(s.id_prefix()))
+            .map_or_else(|| self.t(K::SrcOfficial), |s| source_label(s).into())
+    }
+
+    fn render_installed_row(
+        &self,
+        n: usize,
+        i: &InstalledView,
+        last: bool,
+        p: &Pal,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let (toggle, remove) = (i.item.folder.clone(), i.item.clone());
+        let lead = if i.item.destination == Destination::Save {
+            badge(self.t(K::SaveBadge), Tone::Plain, p).into_any_element()
+        } else {
+            let busy = self.busy;
+            switch("toggle", i.item.folder.clone(), i.enabled, p)
+                .tooltip(tip(self.t(K::ToggleHint)))
+                .map(|s| {
+                    if busy {
+                        s.opacity(0.4)
+                    } else {
+                        s.on_click(cx.listener(move |v, _, window, cx| v.toggle_mod(&toggle, window, cx)))
+                    }
+                })
+                .test_support()
+                .into_any_element()
+        };
+        let source = self.mod_source(&i.item.mod_id);
+        let sub = match &i.item.version {
+            Some(v) => format!("{source} · v{v}"),
+            None => source,
+        };
+        let update = self.has_update(&i.item.folder).then(|| {
+            let (tid, folder, key) = (i.item.tid.clone(), i.item.folder.clone(), i.item.root_key.clone());
+            btn("update", Kind::Warn, p, cx).label(self.t(K::UpdateMod)).off(self.busy).on_click(cx.listener(
+                move |v, _, window, cx| v.update_mod(tid.clone(), folder.clone(), key.clone(), window, cx),
+            ))
+        });
+        let items: [MenuItem; 1] = [(
+            self.t(K::Remove),
+            false,
+            Rc::new(move |v: &mut View, window: &mut Window, cx: &mut Context<View>| {
+                v.ask_remove(remove.clone(), window, cx)
+            }),
+        )];
+        let view = cx.weak_entity();
+        let more = self.t(K::MoreActions);
         row_box(last, p)
             .id(("installed", n))
+            .h(u(68.))
+            .gap(u(sp::LG))
+            .child(lead)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .when(!i.enabled, |d| d.opacity(0.5))
-                    .child(name_line("folder", i.item.folder.clone()))
-                    .child(sub_line("mod-id", i.item.mod_id.clone(), p)),
-            )
-            .when(self.has_update(&i.item.folder), |d| {
-                let (folder, key) = (i.item.folder.clone(), i.item.root_key.clone());
-                d.child(badge(self.t(K::UpdateAvailable), Tone::Warn, p).flex_none()).child(
-                    btn("update", Kind::Default, p, cx).label(self.t(K::UpdateMod)).off(self.busy).on_click(
-                        cx.listener(move |v, _, window, cx| v.update_mod(folder.clone(), key.clone(), window, cx)),
+                    .flex()
+                    .flex_col()
+                    .gap(u(sp::XS))
+                    .child(
+                        name_line("folder", i.item.folder.clone())
+                            .when(!i.enabled, |d| d.text_color(p.muted)),
+                    )
+                    .child(
+                        div()
+                            .id("mod-id")
+                            .truncate()
+                            .text_size(u(font::SM))
+                            .text_color(p.muted)
+                            .child(sub)
+                            .tooltip(tip(i.item.mod_id.clone())),
                     ),
-                )
-            })
-            .child(if i.item.destination == Destination::Save {
-                badge(self.t(K::SaveBadge), Tone::Plain, p).into_any_element()
-            } else {
-                btn("toggle", Kind::Ghost, p, cx)
-                    .label(self.t(if i.enabled { K::Disable } else { K::Enable }))
-                    .tooltip(self.t(K::ToggleHint))
-                    .on_click(cx.listener(move |v, _, window, cx| v.toggle_mod(&toggle, window, cx)))
-                    .into_any_element()
-            })
+            )
+            .children(update)
             .child(
-                btn("remove", Kind::Danger, p, cx)
-                    .label(self.t(K::Remove))
+                btn("more", Kind::Icon, p, cx)
+                    .icon(icon(Ico::More))
+                    .tooltip(more.clone())
+                    .accessibility_label(more)
                     .off(self.busy)
-                    .on_click(cx.listener(move |v, _, window, cx| v.ask_remove(remove.clone(), window, cx))),
+                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| menu_items(menu, &items, &view)),
             )
     }
 
     /// Mod do repositório e, em pacote com várias pastas, uma sublinha para cada uma.
-    fn render_mod(&self, at: usize, last: bool, p: &Pal, cx: &Context<Self>) -> Option<Div> {
+    fn render_mod(&self, at: usize, section: Section, last: bool, p: &Pal, cx: &Context<Self>) -> Option<Div> {
         let catalog = self.catalog.as_ref()?;
         let m = &catalog.mods[at];
         let (subs, installed) = (self.subs(at), self.is_installed(&m.id));
@@ -1675,43 +1856,73 @@ impl View {
             }))
         };
         let size = |text: String| small(text, p.muted).flex_none().min_w(u(60.)).text_right();
-        let version = m.version.clone().map(|ver| {
+        let version = m.version.as_ref().map(|ver| {
             let same = self.selected_game().is_some_and(|g| g.version.as_deref() == Some(ver.as_str()));
-            badge(ver, if same { Tone::Ok } else { Tone::Plain }, p)
-                .id("version")
-                .when(same, |d| d.tooltip(tip(self.t(K::VersionMatch))))
+            if same {
+                div()
+                    .id("version")
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(u(sp::XS))
+                    .text_size(u(font::SM))
+                    .text_color(p.ok)
+                    .child(icon(Ico::Check).size(u(dim::ICON_MD)))
+                    .child(self.tv(K::MadeFor, &[("v", ver)]))
+                    .tooltip(tip(self.t(K::VersionMatch)))
+                    .into_any_element()
+            } else {
+                small(format!("v{ver}"), p.muted).flex_none().into_any_element()
+            }
         });
         let url = model::github_url(m);
-        let tag = Some(source_label(m.source)).filter(|s| !s.is_empty());
+        let view_label = self.t(K::ViewGithub);
+        let path = model::mod_path(m).to_string();
+        let mut meta = match m.source {
+            Source::Official => self.t(K::SrcOfficial),
+            s => source_label(s).into(),
+        };
+        if m.size > 0 {
+            meta = format!("{meta} · {}", model::fmt_size(m.size, self.lang));
+        }
+        if section != Section::Available {
+            meta = format!("{meta} · {path}");
+        }
+        let action = if installed {
+            btn("install", Kind::Ghost, p, cx).label(self.t(K::GbInstalled)).off(true)
+        } else {
+            install("install".into(), None, self.busy).label(self.t(K::Install))
+        };
         let line = row_box(last && subs.is_empty(), p)
+            .h(u(60.))
+            .gap(u(sp::XL))
             .child(
-                div().flex_1().min_w_0().child(name_line("name", m.name.clone())).child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(u(sp::MD))
-                        .children(tag.map(|s| {
-                            small(s, p.muted)
-                                .flex_none()
-                                .px(u(sp::MD))
-                                .rounded(u(radius::SM))
-                                .border_1()
-                                .border_color(p.border)
-                        }))
-                        .child(sub_line("path", model::mod_path(m).to_string(), p)),
-                ),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(u(sp::XS))
+                    .child(name_line("name", m.name.clone()))
+                    .child(
+                        div()
+                            .id("path")
+                            .truncate()
+                            .text_size(u(font::SM))
+                            .text_color(p.muted)
+                            .child(meta)
+                            .tooltip(tip(path)),
+                    ),
             )
             .children(version)
-            .child(size(if m.size > 0 { model::fmt_size(m.size, self.lang) } else { String::new() }))
             .child(
-                install("install".into(), None, self.busy || installed)
-                    .label(self.t(if installed { K::GbInstalled } else { K::Install })),
-            )
-            .child(
-                btn("view", Kind::Ghost, p, cx)
-                    .label(self.t(K::ViewGithub))
+                btn("view", Kind::Icon, p, cx)
+                    .icon(icon(Ico::External))
+                    .tooltip(view_label.clone())
+                    .accessibility_label(view_label)
                     .on_click(move |_, _, cx| cx.open_url(&url)),
-            );
+            )
+            .child(action.w(u(96.)));
         Some(div().child(line).when(!subs.is_empty(), |d| {
             d.child(
                 div()
@@ -1727,7 +1938,8 @@ impl View {
                             .child(size(self.tv(K::NFiles, &[("n", &r.file_count.to_string())])))
                             .child(
                                 install(("install-root", n).into(), Some(r.key.clone()), self.busy)
-                                    .label(self.t(K::Install)),
+                                    .label(self.t(K::Install))
+                                    .w(u(96.)),
                             )
                     })),
             )
@@ -1740,11 +1952,11 @@ mod tests {
     use super::*;
 
     fn installed(items: usize) -> Row {
-        Row::Installed { items, conflicts: 0, updates: 0, profiles: None }
+        Row::Installed { items, conflicts: 0, updates: 0 }
     }
 
     fn cards(n: usize, more: bool) -> Vec<Row> {
-        let mut rows = vec![Row::Head { update: None }, installed(0), Row::GbHead];
+        let mut rows = vec![installed(0), Row::GbNotice];
         rows.extend((0..n).map(|row| Row::GbCards { row, cols: 4 }));
         rows.push(Row::GbMore(more));
         rows
@@ -1754,15 +1966,15 @@ mod tests {
     fn splice_keeps_prefix_and_suffix() {
         assert_eq!(row_splice(&cards(3, true), &cards(3, true)), None);
         // "Mostrar mais" e páginas novas entram depois dos cartões que já estavam lá
-        assert_eq!(row_splice(&cards(3, true), &cards(5, true)), Some((6..6, 2)));
-        assert_eq!(row_splice(&cards(3, true), &cards(5, false)), Some((6..7, 3)));
-        assert_eq!(row_splice(&cards(5, true), &cards(3, true)), Some((6..8, 0)));
+        assert_eq!(row_splice(&cards(3, true), &cards(5, true)), Some((5..5, 2)));
+        assert_eq!(row_splice(&cards(3, true), &cards(5, false)), Some((5..6, 3)));
+        assert_eq!(row_splice(&cards(5, true), &cards(3, true)), Some((5..7, 0)));
         // instalar um mod só troca a linha dos instalados
         let mut one = cards(3, true);
-        one[1] = installed(1);
-        assert_eq!(row_splice(&cards(3, true), &one), Some((1..2, 1)));
-        assert_eq!(row_splice(&[], &one), Some((0..0, 7)));
-        assert_eq!(row_splice(&one, &[]), Some((0..7, 0)));
+        one[0] = installed(1);
+        assert_eq!(row_splice(&cards(3, true), &one), Some((0..1, 1)));
+        assert_eq!(row_splice(&[], &one), Some((0..0, 6)));
+        assert_eq!(row_splice(&one, &[]), Some((0..6, 0)));
         // linhas repetidas não podem contar nas duas pontas
         let same = |n| vec![Row::NszAlert; n];
         assert_eq!(row_splice(&same(2), &same(3)), Some((2..2, 1)));
@@ -1784,11 +1996,11 @@ mod tests {
 
     #[test]
     fn card_columns_follow_width_and_zoom() {
-        assert_eq!(card_cols(1440., 1.), 4);
-        assert_eq!(card_cols(900., 1.), 2);
+        assert_eq!(card_cols(1440., 1.), 3);
+        assert_eq!(card_cols(900., 1.), 1);
         assert_eq!(card_cols(400., 1.), 1);
-        assert_eq!(card_cols(1514., 1.), 5);
-        assert_eq!(card_cols(1513., 1.), 4);
+        assert_eq!(card_cols(1480., 1.), 4);
+        assert_eq!(card_cols(1479., 1.), 3);
         assert_eq!(card_cols(1440., 2.), 1);
     }
 }
@@ -1894,27 +2106,58 @@ mod window_tests {
     }
 
     #[gpui_kit::test]
+    fn logo_opens_home_and_a_card_reopens_the_game(cx: &mut TestAppContext) {
+        let prefs = UiPrefs { lang: Some(Lang::En), guide_seen: true, auto_update: false, ..Default::default() };
+        let (window, view) = testing::open(prefs, cx);
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, seed);
+            view.update(cx, |v, _| {
+                v.fill_library(3);
+                v.error = None;
+            });
+            window.render_frame(cx);
+            window.click("logo", cx);
+            window.render_frame(cx);
+            assert_eq!(view.read(cx).mods.selected, None);
+            assert!(window.try_find(("home-game", 0usize)).is_some());
+
+            window.click(("home-game", 0usize), cx);
+            window.render_frame(cx);
+            assert_eq!(view.read(cx).mods.selected.as_deref(), Some(SMASH_TID));
+            assert_eq!(view.read(cx).mods.pane, Pane::Installed);
+            assert!(window.try_find("view-installed").is_some());
+        })
+        .unwrap();
+    }
+
+    #[gpui_kit::test]
     fn updates_and_profiles_show_only_what_applies(cx: &mut TestAppContext) {
         let prefs = UiPrefs { lang: Some(Lang::En), guide_seen: true, auto_update: false, ..Default::default() };
         let (window, view) = testing::open(prefs, cx);
         cx.update_window(window, |_, window, cx| {
             view.update(cx, seed);
-            let update = |i: usize, tid: &str| ModUpdate { tid: tid.into(), folder: format!("Mod {i}") };
+            let update = |i: usize, tid: &str| ModUpdate {
+                tid: tid.into(),
+                folder: format!("Mod {i}"),
+                root_key: String::new(),
+            };
             view.update(cx, |v, cx| {
                 v.fill_library(3);
                 v.error = None;
-                v.mods.updates = vec![update(1, SMASH_TID), update(2, "0100000000000001")];
+                v.mods.updates = vec![update(2, "0100000000000001")];
+                v.mods_changed(cx);
+            });
+            window.render_frame(cx);
+            assert!(view.read(cx).outdated().is_empty());
+            assert!(window.try_find("update-all").is_none());
+
+            // a faixa aparece já com uma atualização deste jogo
+            view.update(cx, |v, cx| {
+                v.mods.updates.push(update(1, SMASH_TID));
                 v.mods_changed(cx);
             });
             window.render_frame(cx);
             assert_eq!(view.read(cx).outdated(), ["Mod 1"]);
-            assert!(window.try_find("update-all").is_none());
-
-            view.update(cx, |v, cx| {
-                v.mods.updates.push(update(0, SMASH_TID));
-                v.mods_changed(cx);
-            });
-            window.render_frame(cx);
             assert!(window.try_find("update-all").is_some());
             let bar = view.read(cx).profile_bar().unwrap();
             assert_eq!(bar.iter().map(|(_, on)| *on).collect::<Vec<_>>(), [false; 3]);
@@ -1939,6 +2182,8 @@ mod window_tests {
         // tudo num só passo: as respostas do backend real ficam para depois
         cx.update_window(window, |_, window, cx| {
             view.update(cx, seed);
+            window.render_frame(cx);
+            window.click("view-repo", cx);
             view.update(cx, |v, _| v.gb.show_first_page());
             window.render_frame(cx);
             let rows = |cx: &gpui_kit::App| view.read(cx).mods.rows.clone();
