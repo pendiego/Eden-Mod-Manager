@@ -267,6 +267,7 @@ pub(crate) fn tab(
             div()
                 .flex()
                 .items_center()
+                .justify_between()
                 .gap(u(sp::MD))
                 .child(div().font_weight(FontWeight::MEDIUM).child(label))
                 .child(div().text_size(u(font::SM)).text_color(p.muted).child(n)),
@@ -340,7 +341,7 @@ pub(crate) fn nav_item(
         .child(label)
 }
 
-pub(crate) fn setting_row(title: impl IntoElement, sub: Option<String>, last: bool, p: &Pal) -> Div {
+pub(crate) fn setting_row(title: impl IntoElement, sub: Option<impl IntoElement>, last: bool, p: &Pal) -> Div {
     div()
         .flex()
         .items_center()

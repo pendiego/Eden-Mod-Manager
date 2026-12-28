@@ -492,7 +492,7 @@ impl View {
                     .text_size(u(font::MD))
                     .line_height(relative(1.5))
                     .text_color(p.fg_soft)
-                    .child(self.t(desc)),
+                    .child(self.paired(desc)),
             )
             .child(
                 actions()
@@ -500,6 +500,7 @@ impl View {
                     .child(
                         btn("remove-ok", Kind::Danger, p, cx)
                             .icon(icon(Ico::Trash))
+                            .w(u(104.))
                             .label(self.t(K::Remove))
                             .on_click(cx.listener(|v, _, window, cx| {
                                 let Some(item) = &v.dialogs.removing else { return };
@@ -532,6 +533,7 @@ impl View {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         btn(id, style, p, cx)
+            .w(u(88.))
             .label(self.t(label))
             .on_click(cx.listener(move |v, _, window, cx| v.close_modal(kind, window, cx)))
     }
@@ -543,15 +545,18 @@ impl View {
         let cover = |url: &String| {
             img(url.clone()).image_cache(&self.thumbs).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)
         };
-        let mut meta: Vec<String> = m.category.iter().cloned().collect();
-        if let Some(d) = detail {
-            meta.extend(d.submitter.iter().map(|n| self.tv(K::GbBy, &[("name", n)])));
-            meta.extend(d.version.iter().map(|v| format!("v{v}")));
-            if d.updated > 0 {
-                let date = model::date(d.updated as i64, self.lang);
-                meta.push(self.tv(K::GbUpdated, &[("date", &date)]));
+        let meta = self.bilingual(|lang| {
+            let mut meta: Vec<String> = m.category.iter().cloned().collect();
+            if let Some(d) = detail {
+                meta.extend(d.submitter.iter().map(|n| crate::i18n::t(lang, self.emu_name(), K::GbBy, &[("name", n)])));
+                meta.extend(d.version.iter().map(|v| format!("v{v}")));
+                if d.updated > 0 {
+                    let date = model::date(d.updated as i64, lang);
+                    meta.push(crate::i18n::t(lang, self.emu_name(), K::GbUpdated, &[("date", &date)]));
+                }
             }
-        }
+            meta.join(" · ")
+        });
         let pending = if self.dialogs.gb_detail_err.is_some() { "–" } else { "…" };
         let downloads = detail.map_or_else(|| pending.into(), |d| model::compact(d.downloads, self.lang));
         let size = match detail {
@@ -592,6 +597,7 @@ impl View {
                 .child(crate::i18n::tr_err(self.lang, e))
                 .child(
                     btn("gbm-retry", Kind::Link, p, cx)
+                        .w(u(88.))
                         .label(self.t(K::Retry))
                         .on_click(cx.listener(|v, _, window, cx| v.load_gb_detail(window, cx))),
                 )
@@ -606,7 +612,7 @@ impl View {
                 .child(spinner(14., cx))
                 .child(self.t(K::GbDetailLoading))
         };
-        let warn = |text: String, color| {
+        let warn = |text: Div, color| {
             div()
                 .flex()
                 .flex_none()
@@ -642,6 +648,7 @@ impl View {
             )
             .child(
                 btn("gbm-open", Kind::Outline, p, cx)
+                    .w(u(192.))
                     .h(u(dim::CONTROL_LG))
                     .icon(icon(Ico::External).size(u(dim::ICON_MD)).mr(u(sp::XS)))
                     .accessibility_label(view_label.clone())
@@ -689,7 +696,7 @@ impl View {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(m.entry.name.clone()),
                     )
-                    .child(div().flex_none().text_size(u(font::SM)).text_color(p.muted).child(meta.join(" · ")))
+                    .child(div().flex_none().text_size(u(font::SM)).text_color(p.muted).child(meta))
                     .child(stats)
                     .child(
                         // uma posição de rolagem por mod
@@ -702,8 +709,8 @@ impl View {
                             .text_color(p.fg_soft)
                             .child(text),
                     )
-                    .when(m.nsfw, |d| d.child(warn(self.t(K::NsfwModWarn), p.warn_fg)))
-                    .child(warn(self.t(K::GbWarnShort), p.muted)),
+                    .when(m.nsfw, |d| d.child(warn(self.paired(K::NsfwModWarn), p.warn_fg)))
+                    .child(warn(self.paired(K::GbWarnShort), p.muted)),
             )
             .child(footer)
             .into_any_element()

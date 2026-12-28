@@ -267,7 +267,7 @@ impl View {
                     .text_size(u(font::SM))
                     .line_height(u(14.))
                     .text_color(p.muted)
-                    .child(self.t(K::GbWarnLine)),
+                    .child(self.paired(K::GbWarnLine)),
             )
     }
 
@@ -318,12 +318,18 @@ impl View {
         let featured_on = f.featured;
         let featured = self.t(K::GbFeaturedOnly);
         let nsfw = self.t(K::FilterNsfw);
+        let sort_width = match f.sort {
+            Sort::Views | Sort::Downloads => 164.,
+            _ => 124.,
+        };
         bar.child(search_box(&self.mods.search, self.t(K::FilterMods), p).flex_none().w(u(300.)))
-            .child(self.select("gb-cats", cat, cats, p, cx))
-            .child(self.select("sort", self.t(sort_label), sorts, p, cx))
-            .child(self.select("gb-mode", mode, modes, p, cx))
+            .child(self.select("gb-cats", cat, cats, 144., p, cx))
+            .child(self.select("sort", self.t(sort_label), sorts, sort_width, p, cx))
+            .child(self.select("gb-mode", mode, modes, 94., p, cx))
             .child(
                 btn("featured", Kind::Outline, p, cx)
+                    .w(u(104.))
+                    .px(u(sp::MD))
                     .lead(Ico::Star)
                     .accessibility_label(featured.clone())
                     .child(div().text_size(u(font::MD)).child(featured))
@@ -340,7 +346,7 @@ impl View {
                     .flex()
                     .items_center()
                     .gap(u(sp::MD))
-                    .px(u(sp::MD))
+                    .w(u(120.))
                     .child(
                         switch("nsfw", nsfw.clone(), self.prefs.hide_nsfw, p)
                             .tooltip(tip(self.t(K::FilterNsfwTip)))
@@ -353,10 +359,10 @@ impl View {
 
     pub(super) fn render_gb_status(&self, kind: GbStatusKind, cols: usize, p: &Pal, cx: &mut Context<Self>) -> Div {
         // `max_w_full`: o endereço no erro de rede não tem espaços e passaria do painel
-        let line = |text: String| panel_text(div().max_w_full().child(text), p).flex().flex_wrap().items_center().gap(u(sp::MD));
+        let line = |text: Div| panel_text(div().max_w_full().child(text), p).flex().flex_wrap().items_center().gap(u(sp::MD));
         let body: AnyElement = match kind {
             GbStatusKind::Loading => {
-                let text = self.t(if self.prefs.gb_all { K::GbLoadingAll } else { K::GbLoading });
+                let text = self.paired(if self.prefs.gb_all { K::GbLoadingAll } else { K::GbLoading });
                 let cards = (0..SKELETONS.div_ceil(cols)).map(|row| {
                     let slots = row * cols..(row + 1) * cols;
                     div().flex().gap(u(sp::XL)).children(slots.map(|n| {
@@ -389,13 +395,14 @@ impl View {
                     .into_any_element()
             }
             GbStatusKind::Error => {
-                let text = match &self.gb.status {
-                    GbStatus::Error(e) => i18n::tr_err(self.lang, e),
+                let text = self.bilingual(|lang| match &self.gb.status {
+                    GbStatus::Error(e) => i18n::tr_err(lang, e),
                     _ => String::new(),
-                };
+                });
                 line(text)
                     .child(
                         btn("gb-retry", Kind::Link, p, cx)
+                            .w(u(88.))
                             .label(self.t(K::Retry))
                             .on_click(cx.listener(|v, _, window, cx| v.load_gb(false, window, cx))),
                     )
@@ -405,9 +412,10 @@ impl View {
                 let name = self.selected_game().and_then(|g| g.name.as_deref()).unwrap_or("");
                 let url =
                     format!("https://gamebanana.com/search?_sSearchString={}", install::encode_segment(name));
-                line(self.t(K::GbNotFound))
+                line(self.paired(K::GbNotFound))
                     .child(
                         btn("gb-search", Kind::Link, p, cx)
+                            .w(u(100.))
                             .label(self.t(K::GbSearchSite))
                             .on_click(move |_, _, cx| cx.open_url(&url)),
                     )
@@ -422,7 +430,7 @@ impl View {
                 } else {
                     K::GbEmptyCurated
                 };
-                panel_text(self.t(k), p).into_any_element()
+                panel_text(self.paired(k), p).into_any_element()
             }
         };
         panel(p).child(body)
@@ -461,9 +469,9 @@ impl View {
         let failed = !self.busy && self.mods.failed_id.as_deref() == Some(id);
 
         let flag_badge = if failed {
-            Some(flag(Some(Ico::Alert), self.t(K::GbFailed), p.flag_danger, p))
+            Some(flag(Some(Ico::Alert), self.t(K::GbFailed), p.flag_danger, p).w(u(74.)).justify_center())
         } else if installed {
-            Some(flag(Some(Ico::Check), self.t(K::GbInstalled), p.flag_ok, p))
+            Some(flag(Some(Ico::Check), self.t(K::GbInstalled), p.flag_ok, p).w(u(88.)).justify_center())
         } else {
             m.nsfw.then(|| flag(None, "18+", p.flag_warn, p))
         };
@@ -549,6 +557,7 @@ impl View {
         let install_id = id.to_string();
         let button = btn("install", Kind::Default, p, cx)
             .label(self.t(label))
+            .w(u(if working { 124. } else if installed || failed { 112. } else { 72. }))
             .when(working, |b| b.icon(spinner(12., cx)))
             .when(installed && !working, |b| b.lead(Ico::Check))
             .map(|b| if installed { b.disabled(true).opacity(0.9).text_color(p.ok) } else { b.off(self.busy) })

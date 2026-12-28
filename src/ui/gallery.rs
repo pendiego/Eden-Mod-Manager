@@ -341,10 +341,10 @@ impl Gallery {
             .child(
                 panel(p)
                     .child(
-                        setting_row("Setting", Some("Subtitle".into()), false, p)
+                        setting_row("Setting", Some("Subtitle"), false, p)
                             .child(switch("gallery-setting-switch", "Setting", true, p)),
                     )
-                    .child(setting_row("Last row", None, true, p)),
+                    .child(setting_row("Last row", None::<String>, true, p)),
             )
             .child(
                 callout(Ico::ArrowUp, "2 mods have a newer version", p)

@@ -135,7 +135,9 @@ impl View {
             Rc::new(|v: &mut View, window: &mut Window, cx: &mut Context<View>| v.open_profiles(window, cx)),
         )];
         let view = cx.weak_entity();
-        menu_btn("profile", label, p, cx)
+        menu_btn("profile", label.clone(), p, cx)
+            .w(u(168.))
+            .tooltip(label)
             .off(self.busy)
             .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
                 let menu = menu_items(menu, &items, &view);
@@ -158,6 +160,7 @@ impl View {
                 .child(small(mods, p.muted).flex_none())
                 .child(
                     btn(("profile-remove", n), Kind::Danger, p, cx)
+                        .w(u(80.))
                         .label(self.t(K::Remove))
                         .accessibility_label(format!("{}: {name}", self.t(K::Remove)))
                         .off(self.busy)
@@ -166,7 +169,7 @@ impl View {
         });
         body(&title, p)
             .child(heading(title))
-            .child(div().text_size(u(font::MD)).text_color(p.muted).child(self.t(K::ProfileHint)))
+            .child(div().text_size(u(font::MD)).text_color(p.muted).child(self.paired(K::ProfileHint)))
             .child(
                 div()
                     .flex()
@@ -176,6 +179,7 @@ impl View {
                     .child(text_box(&self.profiles.name, self.t(K::ProfileName), p).flex_1().min_w_0())
                     .child(
                         btn("profile-save", Kind::Default, p, cx)
+                            .w(u(144.))
                             .label(self.t(K::ProfileSave))
                             .off(self.busy || empty_name)
                             .on_click(cx.listener(|v, _, window, cx| v.save_profile(window, cx))),

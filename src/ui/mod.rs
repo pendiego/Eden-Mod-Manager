@@ -74,7 +74,7 @@ pub(crate) fn menu_items(menu: PopupMenu, items: &[MenuItem], view: &WeakEntity<
 pub(crate) fn menu_btn(id: impl Into<ElementId>, label: String, p: &Pal, cx: &App) -> Button {
     btn(id, Kind::Outline, p, cx)
         .accessibility_label(label.clone())
-        .child(div().text_size(u(font::MD)).child(label))
+        .child(div().flex_1().min_w_0().truncate().text_size(u(font::MD)).child(label))
         .child(icon(Ico::Down).size(u(dim::ICON_MD)).ml(u(sp::XS)).text_color(p.muted))
 }
 
@@ -334,6 +334,21 @@ impl View {
         i18n::t(self.lang, self.emu_name(), k, vars)
     }
 
+    // As duas traduções ocupam a mesma célula. A maior define a altura na largura e no zoom atuais.
+    fn bilingual(&self, text: impl Fn(Lang) -> String) -> gpui_kit::Div {
+        let other = if self.lang == Lang::Pt { Lang::En } else { Lang::Pt };
+        let cell = || div().col_start(1).row_start(1).min_w_0();
+        div()
+            .grid()
+            .grid_cols(1)
+            .child(cell().invisible().child(text(other)))
+            .child(cell().child(text(self.lang)))
+    }
+
+    fn paired(&self, k: K) -> gpui_kit::Div {
+        self.bilingual(|lang| i18n::t(lang, self.emu_name(), k, &[]))
+    }
+
     pub(crate) fn count_text(&self, n: usize, zero: Option<K>, one: K, many: K) -> String {
         let k = match (n, zero) {
             (0, Some(zero)) => zero,
@@ -415,11 +430,15 @@ impl View {
         id: impl Into<ElementId>,
         label: String,
         items: Vec<MenuItem>,
+        width: f32,
         p: &Pal,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let view = cx.weak_entity();
-        menu_btn(id, label, p, cx)
+        menu_btn(id, label.clone(), p, cx)
+            .w(u(width))
+            .px(u(sp::MD))
+            .tooltip(label)
             .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| menu_items(menu, &items, &view))
             .into_any_element()
     }

@@ -38,11 +38,11 @@ impl View {
         let nav: Vec<_> = nav.collect();
 
         let smash = section(self.t(K::GuideSmash))
-            .child(div().text_color(p.muted).child(self.t(K::DependenciesIntro)))
+            .child(div().text_color(p.muted).child(self.paired(K::DependenciesIntro)))
             .child(self.render_fw_steps(p, cx));
         let intro = if self.emu == Emu::Eden { K::NszIntro } else { K::NszIntroOther };
-        let nsz = section(self.t(K::NszTitle)).child(div().text_color(p.muted).child(self.t(intro)));
-        let legal = div().flex_none().text_size(u(font::SM)).text_color(p.muted).child(self.t(K::SetLegal));
+        let nsz = section(self.t(K::NszTitle)).child(div().text_color(p.muted).child(self.paired(intro)));
+        let legal = div().flex_none().text_size(u(font::SM)).text_color(p.muted).child(self.paired(K::SetLegal));
 
         let sections = vec![
             self.guide_start(p, cx).into_any_element(),
@@ -78,7 +78,7 @@ impl View {
                         .child(icon(i).size(u(dim::ICON_XL)))
                         .child(section_title(format!("{}. {}", ix + 1, self.t(title)))),
                 )
-                .child(div().text_size(u(font::MD)).line_height(u(20.)).text_color(p.muted).child(self.t(body)))
+                .child(div().text_size(u(font::MD)).line_height(u(20.)).text_color(p.muted).child(self.paired(body)))
         });
         let heading = div()
             .flex()
@@ -87,8 +87,8 @@ impl View {
             .flex_basis(u(240.))
             .min_w_0()
             .gap(u(sp::MD))
-            .child(div().text_size(u(font::XL)).line_height(u(24.)).font_weight(FontWeight::SEMIBOLD).child(self.t(K::ObReadyTitle)))
-            .child(div().line_height(u(17.)).text_color(p.muted).child(self.t(K::GuideSub)));
+            .child(div().text_size(u(font::XL)).line_height(u(24.)).font_weight(FontWeight::SEMIBOLD).child(self.paired(K::ObReadyTitle)))
+            .child(div().line_height(u(17.)).text_color(p.muted).child(self.paired(K::GuideSub)));
         div()
             .flex()
             .flex_col()
@@ -97,6 +97,7 @@ impl View {
             .child(
                 div().flex().flex_wrap().items_center().gap(u(sp::XL)).child(heading).child(
                     btn_lg("guide-replay", Kind::Default, p, cx)
+                        .w(u(204.))
                         .label(self.t(K::GuideReplay))
                         .off(self.busy)
                         .on_click(cx.listener(|v, _, window, cx| v.open_onboarding(window, cx))),
@@ -107,15 +108,17 @@ impl View {
 
     fn guide_trouble(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let row = |title: K, body: K, last: bool| {
-            setting_row(div().w_full().child(self.t(title)), Some(self.t(body)), last, p)
+            setting_row(div().w_full().child(self.paired(title)), Some(self.paired(body)), last, p)
                 .min_h(u(72.))
                 .line_height(relative(1.2))
         };
         let folder = btn("guide-folder", Kind::Default, p, cx)
+            .w(u(140.))
             .label(self.t(K::ChooseFolder))
             .off(self.busy)
             .on_click(cx.listener(|v, _, window, cx| v.change_dir(v.emu, window, cx)));
         let catalog = btn("guide-catalog", Kind::Default, p, cx)
+            .w(u(140.))
             .label(self.t(K::RefreshCatalog))
             .off(self.busy || self.emu_dir.is_none())
             .on_click(cx.listener(|v, _, window, cx| v.load_catalog(true, window, cx)));

@@ -116,7 +116,7 @@ dict! {
     Possible => "Possíveis correspondências", "Possible matches";
     SearchAll => "Buscar em todo o catálogo", "Search the whole catalog";
     FilterMods => "Buscar mods", "Search mods";
-    SrcAll => "Todas as fontes", "All sources";
+    SrcAll => "Todas", "All sources";
     ViewRepo => "Repositório", "Repository";
     GbWarnShort => "Mod de terceiros hospedado no GameBanana, sem revisão.", "Third-party mod hosted on GameBanana, not reviewed.";
     NszCompressedTitle => "Jogo compactado (NSZ / XCZ)", "Compressed game (NSZ / XCZ)";
@@ -196,7 +196,7 @@ dict! {
     SetAbout => "Sobre", "About";
     SetRepo => "Repositório", "Repository";
     SetReleases => "Versões", "Releases";
-    SetLegal => "Não é afiliado à Nintendo nem a nenhum emulador. Use apenas com jogos e chaves que você possui legalmente.", "Not affiliated with Nintendo or any emulator project. Use it only with games and keys you legally own.";
+    SetLegal => "Sem vínculo com a Nintendo ou emuladores. Use só jogos e chaves que você possui legalmente.", "Not affiliated with Nintendo or any emulator project. Use it only with games and keys you legally own.";
     SetClose => "Fechar", "Close";
     UpdTitle => "Versão {v} disponível", "Version {v} available";
     UpdBody => "Você está na versão {cur}. O Eden Mod Manager vai baixar a atualização e reiniciar.", "You're on version {cur}. Eden Mod Manager will download the update and restart.";
@@ -317,7 +317,7 @@ dict! {
     MoreActions => "Mais ações", "More actions";
     SrcLocal => "Arquivo local", "Local file";
     MadeFor => "Feito para v{v}", "Made for v{v}";
-    GbWarnLine => "Conteúdo de terceiros, sem revisão. Instale só de autores em quem você confia.", "Third-party content, not reviewed. Only install from authors you trust.";
+    GbWarnLine => "Mods sem revisão. Instale só de autores em quem você confia.", "Third-party content, not reviewed. Only install from authors you trust.";
     StatViews => "visualizações", "views";
     StatLikes => "curtidas", "likes";
     StatDownloads => "downloads", "downloads";
@@ -339,9 +339,9 @@ dict! {
     SetEmus => "Emuladores", "Emulators";
     SetActive => "Ativo", "Active";
     SetFoldersSub => "Onde o app procura seus jogos e mods. O emulador ativo é usado na tela Mods.", "Where the app looks for your games and mods. The active emulator is used on the Mods screen.";
-    SetCatalogSub => "A lista de mods e a ferramenta de compressão.", "The mod list and the compression tool.";
+    SetCatalogSub => "Lista de mods e ferramenta de compressão.", "The mod list and the compression tool.";
     SetCatalogRow => "Catálogo", "Catalog";
-    SetCatalogInfo => "Atualizado em {date} · cache de {size}", "Updated {date} · {size} cache";
+    SetCatalogInfo => "Atualizado em {date} · {size} de cache", "Updated {date} · {size} cache";
     SetNszHint => "Baixa no primeiro uso", "Downloads on first use";
     SetNszInfo => "{size} · baixa de novo no próximo uso", "{size} · downloads again on next use";
     GuideStart => "Primeiros passos", "Getting started";

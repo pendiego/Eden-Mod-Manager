@@ -553,7 +553,7 @@ impl View {
                     .child(div().text_size(u(font::XL)).font_weight(FontWeight::SEMIBOLD).child(self.t(K::NszTitle)))
                     .child(seg("nsz-emu", self.t(K::Emulator), p).children(emus)),
             )
-            .child(div().line_height(relative(1.5)).text_color(p.muted).child(self.t(K::NszSub)))
+            .child(div().line_height(relative(1.5)).text_color(p.muted).child(self.paired(K::NszSub)))
             .child(
                 div().flex().child(
                     div()
@@ -576,6 +576,7 @@ impl View {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.fg_soft)
                         .child(chevron(open, dim::ICON_MD, p.fg_soft))
+                        .min_w(u(112.))
                         .child(what)
                         .on_click(cx.listener(|v, _, _, cx| {
                             v.nsz.what_open = !v.nsz.what_open;
@@ -583,7 +584,7 @@ impl View {
                         })),
                 ),
             )
-            .when(open, |d| d.child(div().text_size(u(font::MD)).text_color(p.muted).child(self.t(intro))));
+            .when(open, |d| d.child(div().text_size(u(font::MD)).text_color(p.muted).child(self.paired(intro))));
         let drop = panel(p)
             .flex()
             .flex_col()
@@ -594,6 +595,7 @@ impl View {
             .child(icon(Ico::Zip).size(u(32.)).text_color(p.muted))
             .child(
                 btn("pick-rom", Kind::Primary, p, cx)
+                    .w(u(164.))
                     .h(u(36.))
                     .px(u(sp::XL))
                     .icon(icon(Ico::Plus).size(u(dim::ICON)).mr(u(sp::XS)))
@@ -618,7 +620,7 @@ impl View {
                     .min_w_0()
                     .line_height(relative(1.2))
                     .child(div().font_weight(FontWeight::MEDIUM).child(self.t(K::DeleteOriginal)))
-                    .child(small(self.t(if delete { K::QuickVerifyHint } else { K::DeleteOriginalSub }), p.muted)),
+                    .child(self.paired(if delete { K::QuickVerifyHint } else { K::DeleteOriginalSub }).text_size(u(font::SM)).text_color(p.muted)),
             )
             .child(
                 switch("delete-source", self.t(K::DeleteOriginal), delete, p)
@@ -791,6 +793,7 @@ impl View {
         let action = |op: Op, k: K, cx: &mut Context<Self>| {
             let rom = r.clone();
             btn(op.name(), Kind::Ghost, p, cx)
+                .w(u(if k == K::Decompress { 112. } else { 92. }))
                 .label(self.t(k))
                 .off(self.busy)
                 .on_click(cx.listener(move |v, _, _, cx| v.run_nsz(op, rom.clone(), cx)))

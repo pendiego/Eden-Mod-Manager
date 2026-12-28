@@ -119,13 +119,13 @@ impl View {
         let nav: Vec<_> = nav.collect();
 
         let sections = [
-            (K::SetGeneral, self.t(K::SetGeneralSub), self.general_card(p, cx)),
-            (K::SetFolders, self.t(K::SetFoldersSub), self.folders_card(p, cx)),
-            (K::SetCatalog, self.t(K::SetCatalogSub), self.catalog_card(p, cx)),
+            (K::SetGeneral, self.paired(K::SetGeneralSub), self.general_card(p, cx)),
+            (K::SetFolders, self.paired(K::SetFoldersSub), self.folders_card(p, cx)),
+            (K::SetCatalog, self.paired(K::SetCatalogSub), self.catalog_card(p, cx)),
             (
                 K::SetAbout,
-                format!("Eden Mod Manager {}", env!("CARGO_PKG_VERSION")),
-                about_card(self.t(K::SetLegal), self.t(K::SetRepo), self.t(K::SetReleases), p, cx),
+                div().child(format!("Eden Mod Manager {}", env!("CARGO_PKG_VERSION"))),
+                about_card(self.paired(K::SetLegal), self.t(K::SetRepo), self.t(K::SetReleases), p, cx),
             ),
         ];
         let sections = sections.into_iter().map(|(head, sub, card)| {
@@ -146,7 +146,7 @@ impl View {
                         .child(section_title(self.t(head)))
                         .child(div().text_size(u(font::SM)).line_height(u(18.)).text_color(p.muted).child(sub)),
                 )
-                .child(card.flex_grow(1.).flex_basis(u(CARD_BASIS)).min_w_0())
+                .child(card.flex_grow(1.).flex_basis(u(CARD_BASIS)).min_w_0().max_w_full())
                 .into_any_element()
         });
 
@@ -190,13 +190,14 @@ impl View {
             )
             .child(
                 setting_row(
-                    div().w_full().child(auto.clone()),
+                    div().w_full().child(self.paired(K::SetAutoCheck)),
                     Some(self.tv(K::SetVersion, &[("v", env!("CARGO_PKG_VERSION"))])),
                     true,
                     p,
                 )
                     .child(
                         btn("set-check", Kind::Default, p, cx)
+                            .w(u(116.))
                             .label(self.t(K::SetCheckNow))
                             .off(self.busy)
                             .on_click(cx.listener(|v, _, window, cx| v.check_update(window, cx))),
@@ -223,13 +224,14 @@ impl View {
                 .items_center()
                 .gap(u(sp::MD))
                 .child(name)
-                .when(kind == self.emu, |t| t.child(badge(self.t(K::SetActive), Tone::Plain, p)))
+                .when(kind == self.emu, |t| t.child(badge(self.t(K::SetActive), Tone::Plain, p).w(u(52.)).justify_center()))
                 .when(d.dir.is_some(), |t| {
-                    t.child(badge(self.count_text(*games, None, K::Games1, K::GamesN), Tone::Plain, p))
+                    t.child(badge(self.count_text(*games, None, K::Games1, K::GamesN), Tone::Plain, p).min_w(u(64.)).justify_center())
                 });
             let path = d.dir.clone().unwrap_or_else(|| self.t(K::NotFound));
             setting_row(title, Some(path), ix + 1 == n, p).child(
                 btn(("set-dir", kind as usize), Kind::Default, p, cx)
+                    .w(u(84.))
                     .label(self.t(K::Change))
                     .accessibility_label(format!("{name}: {}", self.t(K::Change)))
                     .off(self.busy)
@@ -242,17 +244,16 @@ impl View {
     fn catalog_card(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let size = |n: u64| model::fmt_size(n, self.lang);
         let (cache, tools) = self.settings.storage.as_ref().map_or((0, 0), |s| (s.cache_bytes, s.tools_bytes));
-        let cache = if cache > 0 { size(cache) } else { "0 KB".into() };
-        let info = match self.catalog.as_ref() {
-            Some(c) => self.tv(
-                K::SetCatalogInfo,
-                &[("date", &model::date(c.fetched_at as i64, self.lang)), ("size", &cache)],
-            ),
-            None => self.tv(K::SetCache, &[("size", &cache)]),
-        };
+        let info = self.bilingual(|lang| {
+            let size = if cache > 0 { model::fmt_size(cache, lang) } else { "0 KB".into() };
+            let date = self.catalog.as_ref().map(|c| model::date(c.fetched_at as i64, lang));
+            let key = if date.is_some() { K::SetCatalogInfo } else { K::SetCache };
+            i18n::t(lang, self.emu_name(), key, &[("date", date.as_deref().unwrap_or_default()), ("size", &size)])
+        });
         let nsz = if tools > 0 {
             setting_row(self.t(K::SetNsz), Some(self.tv(K::SetNszInfo, &[("size", &size(tools))])), true, p).child(
                 btn("set-tools", Kind::Default, p, cx)
+                    .w(u(80.))
                     .label(self.t(K::Remove))
                     .off(self.busy || self.nsz_running())
                     .on_click(cx.listener(|v, _, window, cx| {
@@ -261,7 +262,7 @@ impl View {
             )
         } else {
             setting_row(self.t(K::SetNsz), Some(self.t(K::SetNszHint)), true, p)
-                .child(badge(self.t(K::SetNszNone), Tone::Plain, p))
+                .child(badge(self.t(K::SetNszNone), Tone::Plain, p).w(u(112.)).justify_center())
         };
         panel(p)
             .flex()
@@ -270,6 +271,7 @@ impl View {
                 setting_row(self.t(K::SetCatalogRow), Some(info), false, p)
                     .child(
                         btn("set-clear", Kind::Ghost, p, cx)
+                            .w(u(108.))
                             .label(self.t(K::SetClear))
                             .off(self.busy)
                             .on_click(cx.listener(|v, _, window, cx| {
@@ -278,6 +280,7 @@ impl View {
                     )
                     .child(
                         btn("set-refresh", Kind::Default, p, cx)
+                            .w(u(80.))
                             .label(self.t(K::UpdateMod))
                             .accessibility_label(self.t(K::RefreshCatalog))
                             .off(self.busy || self.emu_dir.is_none())
@@ -288,9 +291,9 @@ impl View {
     }
 }
 
-fn about_card(legal: String, repo: String, releases: String, p: &Pal, cx: &mut Context<View>) -> Div {
+fn about_card(legal: Div, repo: String, releases: String, p: &Pal, cx: &mut Context<View>) -> Div {
     let link = |id: &'static str, label: String, url: &'static str| -> Button {
-        btn(id, Kind::Default, p, cx).label(label).on_click(move |_, _, cx| cx.open_url(url))
+        btn(id, Kind::Default, p, cx).w(u(100.)).label(label).on_click(move |_, _, cx| cx.open_url(url))
     };
     panel(p)
         .flex()
@@ -306,7 +309,7 @@ fn about_card(legal: String, repo: String, releases: String, p: &Pal, cx: &mut C
                 .border_color(p.border_soft)
                 .text_size(u(font::SM))
                 .text_color(p.muted)
-                .child(legal),
+                .child(legal.flex_1().min_w_0()),
         )
         .child(
             div()

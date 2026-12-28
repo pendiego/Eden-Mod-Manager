@@ -74,6 +74,7 @@ impl View {
             .child(div().flex_1().min_w_0().font_weight(FontWeight::SEMIBOLD).child(self.t(K::AvailableUpdates)))
             .child(
                 btn("home-update-all", Kind::Primary, p, cx)
+                    .w(u(116.))
                     .label(self.t(K::UpdateAll))
                     .off(self.busy)
                     .on_click(cx.listener(|v, _, window, cx| {
@@ -110,7 +111,7 @@ impl View {
                         .child(div().truncate().text_size(u(font::SM)).text_color(p.muted).child(game)),
                 )
                 .child(
-                    btn(("home-update", n), Kind::Warn, p, cx).label(self.t(K::UpdateMod)).off(self.busy).on_click(
+                    btn(("home-update", n), Kind::Warn, p, cx).w(u(80.)).label(self.t(K::UpdateMod)).off(self.busy).on_click(
                         cx.listener(move |v, _, window, cx| {
                             v.update_mod(tid.clone(), folder.clone(), key.clone(), window, cx)
                         }),

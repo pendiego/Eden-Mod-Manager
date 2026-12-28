@@ -1198,14 +1198,14 @@ impl View {
                         .flex_col()
                         .gap(u(sp::MD))
                         .line_height(u(17.))
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(title)))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(self.paired(title)))
                         .child(
                             div()
                                 .max_w(u(720.))
                                 .text_size(u(font::MD))
                                 .line_height(u(20.))
                                 .text_color(p.muted)
-                                .child(self.t(text)),
+                                .child(self.paired(text)),
                         )
                         .children(install.take().map(|b| div().flex().child(b))),
                 )
@@ -1215,6 +1215,7 @@ impl View {
     fn install_fw_btn(&self, label: K, p: &Pal, cx: &mut Context<Self>) -> Button {
         btn("install-frameworks", Kind::Primary, p, cx)
             .label(self.t(label))
+            .w(u(if label == K::DependenciesInstallNow { 196. } else { 124. }))
             .off(self.busy)
             .on_click(cx.listener(|v, _, window, cx| v.install_frameworks(window, cx)))
     }
@@ -1259,11 +1260,11 @@ impl View {
                                 .text_size(u(font::MD))
                                 .line_height(u(20.))
                                 .text_color(p.fg_soft)
-                                .child(self.t(K::DependenciesIntro)),
+                                .child(self.paired(K::DependenciesIntro)),
                         ),
                 )
                 .child(self.render_fw_steps(p, cx))
-                .child(div().text_size(u(font::SM)).text_color(p.muted).child(self.t(K::DependenciesOther))),
+                .child(div().text_size(u(font::SM)).text_color(p.muted).child(self.paired(K::DependenciesOther))),
             FwState::Missing(list) => callout(Ico::Alert, self.tv(K::SkylineMissing, &[("list", list)]), p)
                 .child(self.install_fw_btn(K::SkylineInstallNow, p, cx)),
         }
@@ -1507,7 +1508,7 @@ impl View {
                 .child(
                     div()
                         .flex_1()
-                        .min_w(u(156.))
+                        .min_w(u(148.))
                         .flex()
                         .flex_col()
                         .gap(u(sp::MD))
@@ -1543,6 +1544,7 @@ impl View {
                         .child(
                             btn_lg("play", Kind::Primary, p, cx)
                                 .icon(icon(Ico::Play))
+                                .w(u(112.))
                                 .label(self.t(K::Play))
                                 .off(self.busy)
                                 .on_click(cx.listener(|_, _, window, cx| {
@@ -1556,7 +1558,14 @@ impl View {
     fn render_tabs(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let pane = self.mods.pane;
         let make = |id, label: String, to: Pane, n: AnyElement| {
-            tab(id, label, n, pane == to, p).on_click(cx.listener(move |v, _, _, cx| v.set_pane(to, cx)))
+            let width = match to {
+                Pane::Installed => 92.,
+                Pane::Repo => 104.,
+                Pane::Gb => 116.,
+            };
+            tab(id, label, n, pane == to, p)
+                .min_w(u(width))
+                .on_click(cx.listener(move |v, _, _, cx| v.set_pane(to, cx)))
         };
         let gb_count = match &self.gb.status {
             GbStatus::Loading => spinner(10., cx).into_any_element(),
@@ -1613,6 +1622,7 @@ impl View {
                 .ml_auto()
                 .child(
                     btn("add-local", Kind::Outline, p, cx)
+                        .w(u(164.))
                         .icon(icon(Ico::Plus).size(u(dim::ICON_MD)))
                         .accessibility_label(add.clone())
                         .child(div().text_size(u(font::MD)).font_weight(FontWeight::NORMAL).child(add))
@@ -1640,10 +1650,13 @@ impl View {
                 Some(Source::Official) => self.t(K::SrcOfficial),
                 Some(s) => source_label(s).into(),
             };
-            chip(("source", i), label, self.mods.source == s, p, cx).on_click(cx.listener(move |v, _, _, cx| {
-                v.mods.source = s;
-                v.mods_changed(cx);
-            }))
+            chip(("source", i), label, self.mods.source == s, p, cx)
+                .when(s.is_none(), |b| b.w(u(94.)))
+                .when(s == Some(Source::Official), |b| b.w(u(72.)))
+                .on_click(cx.listener(move |v, _, _, cx| {
+                    v.mods.source = s;
+                    v.mods_changed(cx);
+                }))
         });
         let version = self.selected_game().and_then(|g| g.version.as_deref());
         bar.child(search_box(&self.mods.search, self.t(K::FilterMods), p).flex_none().w(u(280.)))
@@ -1655,7 +1668,7 @@ impl View {
                     .items_center()
                     .gap(u(sp::MD))
                     .ml_auto()
-                    .child(div().text_size(u(font::MD)).text_color(p.fg_soft).child(label.clone()))
+                    .child(div().min_w(u(182.)).text_right().text_size(u(font::MD)).text_color(p.fg_soft).child(label.clone()))
                     .child(
                         switch("only-match", label, self.mods.only_match, p)
                             .tooltip(tip(self.tv(K::OnlyMatchTip, &[("v", ver)])))
@@ -1752,6 +1765,7 @@ impl View {
                 d.child(
                     callout(Ico::ArrowUp, text, p).child(
                         btn("update-all", Kind::Primary, p, cx)
+                            .w(u(116.))
                             .label(self.t(K::UpdateAll))
                             .off(self.busy)
                             .on_click(cx.listener(|v, _, window, cx| v.update_all(window, cx))),
@@ -1781,7 +1795,7 @@ impl View {
                         )
                     })),
             )
-            .child(div().text_size(u(font::SM)).text_color(p.muted).child(self.t(K::InstalledHint)))
+            .child(div().text_size(u(font::SM)).text_color(p.muted).child(self.paired(K::InstalledHint)))
     }
 
     fn mod_source(&self, mod_id: &str) -> String {
@@ -1826,7 +1840,7 @@ impl View {
         };
         let update = self.has_update(&i.item.folder).then(|| {
             let (tid, folder, key) = (i.item.tid.clone(), i.item.folder.clone(), i.item.root_key.clone());
-            btn("update", Kind::Warn, p, cx).label(self.t(K::UpdateMod)).off(self.busy).on_click(cx.listener(
+            btn("update", Kind::Warn, p, cx).w(u(80.)).label(self.t(K::UpdateMod)).off(self.busy).on_click(cx.listener(
                 move |v, _, window, cx| v.update_mod(tid.clone(), folder.clone(), key.clone(), window, cx),
             ))
         });
@@ -1901,6 +1915,7 @@ impl View {
                     .text_size(u(font::SM))
                     .text_color(p.ok)
                     .child(icon(Ico::Check).size(u(dim::ICON_MD)))
+                    .min_w(u(120.))
                     .child(self.tv(K::MadeFor, &[("v", ver)]))
                     .tooltip(tip(self.t(K::VersionMatch)))
                     .into_any_element()
@@ -1971,6 +1986,7 @@ impl View {
                             .child(size(self.tv(K::NFiles, &[("n", &r.file_count.to_string())])))
                             .child(
                                 install(("install-root", n).into(), Some(r.key.clone()), self.busy)
+                                    .w(u(80.))
                                     .label(self.t(K::Install))
                                     .w(u(96.)),
                             )

@@ -208,7 +208,7 @@ impl View {
                 .id(("ob-step", n))
                 .aria_label(self.tv(K::ObStep, &[("n", &n.to_string()), ("total", "3")]))
                 .flex()
-                .min_w(u(92.))
+                .w(u(match n { 1 => 108., 2 => 96., _ => 132. }))
                 .items_center()
                 .gap(u(sp::MD))
                 .child(dot)
@@ -234,6 +234,7 @@ impl View {
             .child(
                 div().flex_1().min_w(u(48.)).flex().justify_end().child(
                     btn("ob-skip", Kind::Ghost, p, cx)
+                        .w(u(60.))
                         .mr(u(-sp::LG))
                         .accessibility_label(skip.clone())
                         .child(div().text_size(u(font::MD)).font_weight(FontWeight::NORMAL).child(skip))
@@ -253,6 +254,7 @@ impl View {
         let back = (step != Step::Welcome).then(|| {
             let text = self.t(K::ObBack);
             btn_lg("ob-back", Kind::Ghost, p, cx)
+                .w(u(104.))
                 .accessibility_label(text.clone())
                 .child(
                     div()
@@ -284,6 +286,11 @@ impl View {
             .child(div().flex_1())
             .child(
                 btn_lg("ob-next", Kind::Primary, p, cx)
+                    .w(u(match step {
+                        Step::Welcome => 152.,
+                        Step::Emulator => 240.,
+                        Step::Ready => 208.,
+                    }))
                     .accessibility_label(next.clone())
                     .child(
                         div()
@@ -372,7 +379,7 @@ impl View {
                             .flex_col()
                             .gap(u(sp::MD))
                             .child(title(self.t(K::ObWelcomeTitle)))
-                            .child(div().line_height(u(17.)).text_color(p.muted).child(self.t(K::ObWelcomeText))),
+                            .child(div().line_height(u(17.)).text_color(p.muted).child(self.paired(K::ObWelcomeText))),
                     )
                     .child(
                         seg("ob-lang", self.t(K::Language), p)
@@ -516,6 +523,7 @@ impl View {
             .child(div().w_full().h(u(sp::XL)).children(path))
             .child(
                 btn(("ob-change", kind as usize), Kind::Ghost, p, cx)
+                    .w(u(144.))
                     .h(u(dim::ICON_BTN))
                     .accessibility_label(change.clone())
                     .child(
@@ -575,7 +583,7 @@ impl View {
                             div()
                                 .text_size(u(font::MD))
                                 .text_color(p.muted)
-                                .child(i18n::t(self.lang, name, text, &[])),
+                                .child(self.bilingual(|lang| i18n::t(lang, name, text, &[]))),
                         ),
                 )
         };

@@ -141,9 +141,12 @@ impl View {
         let many = (old > 0).then(|| {
             let size = model::fmt_size(self.saves.iter().map(|s| s.bytes).sum(), self.lang);
             let (n, old) = (self.saves.len().to_string(), old.to_string());
-            let text = self.tv(K::SavesMany, &[("n", &n), ("size", &size), ("old", &old)]);
+            let text = self.bilingual(|lang| {
+                crate::i18n::t(lang, self.emu_name(), K::SavesMany, &[("n", &n), ("size", &size), ("old", &old)])
+            });
             callout(Ico::Alert, div().text_size(u(font::SM)).child(text), p).child(
                 btn("saves-prune", Kind::Danger, p, cx)
+                    .w(u(132.))
                     .label(self.t(K::SavesPrune))
                     .off(self.busy)
                     .on_click(cx.listener(|v, _, window, cx| v.prune_saves(window, cx))),
@@ -174,6 +177,7 @@ impl View {
                 )
                 .child(
                     btn(("save-restore", n), Kind::Default, p, cx)
+                        .w(u(92.))
                         .label(self.t(K::SavesRestore))
                         .accessibility_label(format!("{}: {when}", self.t(K::SavesRestore)))
                         .off(self.busy)
@@ -197,6 +201,7 @@ impl View {
             .children(rows);
         let open_label = self.t(K::SavesOpen);
         let open = btn("saves-open", Kind::Ghost, p, cx)
+            .w(u(158.))
             .px(px(0.))
             .text_color(p.fg_soft)
             .icon(icon(Ico::Folder).size(u(dim::ICON_MD)).mr(u(sp::XS)).text_color(p.muted))
@@ -214,7 +219,7 @@ impl View {
             .child(header)
             .child(now)
             .child(
-                notice(Tone::Warn, self.t(K::SavesHint), p)
+                notice(Tone::Warn, self.paired(K::SavesHint), p)
                     .flex_none()
                     .py(u(sp::LG))
                     .text_size(u(font::SM))
