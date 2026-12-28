@@ -26,6 +26,7 @@ use gpui_kit::{
 use super::dialogs::ModalKind;
 use super::gb::GbStatus;
 use super::model::{self, RepoFilter};
+use super::settings::CatalogStats;
 use super::theme::{Pal, dim, font, radius, sp, u, zoom};
 use super::widgets::{
     BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, btn_lg, callout, chip, icon, notice, panel, panel_slice,
@@ -335,6 +336,7 @@ async fn fetch_catalog(this: &WeakEntity<View>, force: bool, cx: &mut AsyncWindo
         v.loading_catalog = false;
         v.idle();
         if let Some(c) = catalog {
+            v.settings.stats = Some(CatalogStats::of(&c));
             v.catalog = Some(Arc::new(c));
         }
         v.mods_changed(cx);
@@ -567,6 +569,14 @@ async fn commit(
     load_updates(this, cx).await
 }
 
+pub(super) async fn pick_exe(this: &WeakEntity<View>, cx: &mut AsyncWindowContext, app: crate::app::AppHandle) -> Option<()> {
+    let pick = this
+        .update_in(cx, |v, window, _| file_dialog(window).set_title(v.tv(K::PickEmuExe, &[])).pick_file())
+        .ok()?;
+    let path = pick.await?.path().to_string_lossy().into_owned();
+    run(this, cx, block(move || app::set_emu_exe(app, path))).await
+}
+
 /// Pede o executável ou o arquivo do jogo só quando o app não os acha (ficam salvos).
 async fn launch(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<()> {
     let (app, tid, name) = this
@@ -580,14 +590,7 @@ async fn launch(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<
         .ok()??;
     let a = app.clone();
     if run(this, cx, block(move || Ok(app::emu_exe(a)))).await.flatten().is_none() {
-        let pick = this
-            .update_in(cx, |v, window, _| {
-                file_dialog(window).set_title(v.tv(K::PickEmuExe, &[])).pick_file()
-            })
-            .ok()?;
-        let path = pick.await?.path().to_string_lossy().into_owned();
-        let a = app.clone();
-        run(this, cx, block(move || app::set_emu_exe(a, path))).await?;
+        pick_exe(this, cx, app.clone()).await?;
     }
     let (a, t) = (app.clone(), tid.clone());
     if run(this, cx, block(move || app::launch_game(a, t))).await.is_none() {
@@ -865,6 +868,7 @@ impl View {
         let app = self.app.clone();
         cx.spawn_in(window, async move |this, cx| {
             run(&this, cx, block(move || app::set_emulator(app, kind))).await?;
+            this.update_in(cx, |v, window, cx| v.refresh_settings(window, cx)).ok()?;
             reload(&this, cx).await
         })
         .detach();
