@@ -25,10 +25,8 @@ const CARD_BASIS: f32 = 900. - LABEL_W - sp::PAGE;
 
 #[derive(Default)]
 pub(crate) struct SettingsState {
-    /// Seção marcada na coluna lateral.
     pub(crate) section: usize,
     scroll: ScrollHandle,
-    /// Pasta de cada emulador e quantos jogos há nela.
     emu_dirs: Vec<(EmuDir, usize)>,
     storage: Option<StorageInfo>,
 }

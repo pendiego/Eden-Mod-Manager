@@ -41,7 +41,6 @@ pub(crate) mod dim {
     pub(crate) const SEGMENT: f32 = 26.;
     /// Altura de botão, busca e segmento.
     pub(crate) const CONTROL: f32 = 32.;
-    /// Botão principal do cabeçalho e do assistente.
     pub(crate) const CONTROL_LG: f32 = 40.;
     pub(crate) const ICON_BTN: f32 = 24.;
     pub(crate) const ICON_SM: f32 = 12.;

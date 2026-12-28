@@ -62,7 +62,6 @@ impl View {
             .into_any_element()
     }
 
-    /// Painel das atualizações de todos os jogos; some quando não há nenhuma.
     fn home_updates(&self, p: &Pal, cx: &mut Context<Self>) -> Option<Div> {
         if self.mods.updates.is_empty() {
             return None;
@@ -125,7 +124,7 @@ impl View {
 
     fn home_card(&self, ix: usize, g: &Game, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         let name = g.name.as_ref().unwrap_or(&g.tid).clone();
-        let mods = self.count_text(self.mods.counts.get(&g.tid).copied().unwrap_or(0), Some(K::Mods0), K::Mods1, K::ModsN);
+        let mods = self.mods_text(&g.tid);
         let updates = self.mods.updates.iter().filter(|u| u.tid == g.tid).count();
         let sub = if updates > 0 {
             format!("{mods} · {}", self.count_text(updates, None, K::Updates1, K::UpdatesN))

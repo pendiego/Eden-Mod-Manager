@@ -271,7 +271,6 @@ impl View {
             )
     }
 
-    /// Busca, menus de tipo, ordem e modo, "Destaques" e o filtro NSFW.
     pub(super) fn gb_toolbar(&self, bar: Div, p: &Pal, cx: &mut Context<Self>) -> Div {
         let f = &self.gb.filter;
         let cats: Vec<MenuItem> = std::iter::once((self.t(K::CatAll), "all".to_string()))

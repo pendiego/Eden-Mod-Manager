@@ -608,7 +608,6 @@ impl View {
     }
 }
 
-/// Título grande de cada passo.
 fn title(text: String) -> gpui_kit::Div {
     div().text_size(u(font::XXL)).line_height(relative(1.2)).font_weight(FontWeight::SEMIBOLD).child(text)
 }

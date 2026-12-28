@@ -284,7 +284,6 @@ impl View {
 
     // ------------------------------------------------------------ gavetas
 
-    /// Abre uma gaveta lateral e passa o foco para ela.
     pub(crate) fn open_drawer(&mut self, kind: DrawerKind, window: &mut Window, cx: &mut Context<Self>) {
         let focus = cx.focus_handle();
         // trocar de gaveta mantém para onde o foco volta
@@ -304,7 +303,6 @@ impl View {
         cx.notify();
     }
 
-    /// Gaveta aberta, desenhada entre o conteúdo e os avisos.
     pub(crate) fn render_drawer(&mut self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let drawer = self.dialogs.drawer.as_ref()?;
         let (kind, focus) = (drawer.kind, drawer.focus.clone());

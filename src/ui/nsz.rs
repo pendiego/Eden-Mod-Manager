@@ -526,7 +526,6 @@ impl View {
             .into_any_element()
     }
 
-    /// Título, escolha de arquivo, opção de apagar, andamento, log e o título das ROMs com a busca.
     fn render_nsz_head(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         let open = self.nsz.what_open;
         let intro = if self.emu == Emu::Eden { K::NszIntro } else { K::NszIntroOther };

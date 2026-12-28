@@ -12,9 +12,9 @@ use gpui_kit::{
 
 use super::dialogs::{ModalKind, actions, body, heading, middle_height, scroll};
 use super::mods::reload_installed;
-use super::theme::{Pal, dim, font, sp, u};
-use super::widgets::{BtnExt as _, Ico, Kind, btn, icon, small, text_box};
-use super::{MenuItem, Pick, View, back, block, menu_items, run};
+use super::theme::{Pal, font, sp, u};
+use super::widgets::{BtnExt as _, Kind, btn, small, text_box};
+use super::{MenuItem, Pick, View, back, block, menu_btn, menu_items, run};
 use crate::i18n::{self, K, Lang};
 use crate::install::{Destination, InstalledView};
 use crate::profiles::{self, Profile};
@@ -115,7 +115,6 @@ impl View {
             .then(|| self.profiles.list.iter().map(|p| (p.name.clone(), is_active(p, installed))).collect())
     }
 
-    /// Menu "Perfil: X": os perfis do jogo e, abaixo, o diálogo de perfis.
     pub(super) fn render_profile_bar(
         &self,
         profiles: Vec<(String, bool)>,
@@ -138,10 +137,7 @@ impl View {
             Rc::new(|v: &mut View, window: &mut Window, cx: &mut Context<View>| v.open_profiles(window, cx)),
         )];
         let view = cx.weak_entity();
-        btn("profile", Kind::Outline, p, cx)
-            .accessibility_label(label.clone())
-            .child(div().text_size(u(font::MD)).child(label))
-            .child(icon(Ico::Down).size(u(dim::ICON_MD)).ml(u(sp::XS)).text_color(p.muted))
+        menu_btn("profile", label, p, cx)
             .off(self.busy)
             .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
                 let menu = menu_items(menu, &items, &view);

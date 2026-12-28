@@ -255,8 +255,6 @@ fn row_box(last: bool, p: &Pal) -> Div {
         .hover(move |s| s.bg(hover))
 }
 
-
-
 pub(super) fn panel_text(text: impl IntoElement, p: &Pal) -> Div {
     div().px(u(sp::XL)).py(u(sp::LG)).text_color(p.muted).child(text)
 }
@@ -738,7 +736,6 @@ impl View {
         cx.notify();
     }
 
-    /// Linha de Skyline/ARCropolis da aba Instalados, quando há o que dizer.
     fn fw_row(&self) -> Option<Row> {
         let smash = self.is_smash();
         if smash && self.emu == Emu::Yuzu {
@@ -1265,13 +1262,17 @@ impl View {
         }
     }
 
+    pub(super) fn mods_text(&self, tid: &str) -> String {
+        self.count_text(self.mods.counts.get(tid).copied().unwrap_or(0), Some(K::Mods0), K::Mods1, K::ModsN)
+    }
+
     fn render_game(&self, ix: usize, p: &Pal, cx: &Context<Self>) -> AnyElement {
         let g = &self.mods.games[self.mods.shown_games[ix]];
         let on = self.mods.selected.as_deref() == Some(g.tid.as_str());
         let name: SharedString = g.name.as_ref().unwrap_or(&g.tid).clone().into();
         let (hover, focus, tid) = (if on { p.sel } else { p.ghost }, p.focus, g.tid.clone());
         let updates = self.mods.updates.iter().filter(|u| u.tid == g.tid).count();
-        let mods = self.count_text(self.mods.counts.get(&g.tid).copied().unwrap_or(0), Some(K::Mods0), K::Mods1, K::ModsN);
+        let mods = self.mods_text(&g.tid);
         let sub = match &g.version {
             Some(v) => format!("v{v} · {mods}"),
             None => mods,
@@ -1351,7 +1352,6 @@ impl View {
             .into_any_element()
     }
 
-    /// Seletor de emulador, busca e jogos.
     fn render_library(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let (n, pal) = (self.mods.shown_games.len(), *p);
         let games: AnyElement = if n == 0 {
@@ -1461,7 +1461,6 @@ impl View {
             .into_any_element()
     }
 
-    /// Capa, nome, versão e TID do jogo, mais Saves e Jogar.
     fn render_header(&self, p: &Pal, cx: &mut Context<Self>) -> Option<Div> {
         let g = self.selected_game()?;
         let name = g.name.as_ref().unwrap_or(&g.tid).clone();
@@ -1580,7 +1579,6 @@ impl View {
             .child(gb.test_support())
     }
 
-    /// Barra fixa da aba atual.
     fn render_toolbar(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let bar = div()
             .flex()
@@ -1734,7 +1732,6 @@ impl View {
         action_notice(Tone::Warn, text, [open], p)
     }
 
-    /// Faixa de atualizações, lista de instalados (com conflitos) e a nota de rodapé.
     fn render_installed(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let (items, conflicts) = (&self.mods.installed, &self.mods.conflicts);
         let total = items.len() + conflicts.len();
@@ -1780,7 +1777,6 @@ impl View {
             .child(div().text_size(u(font::SM)).text_color(p.muted).child(self.t(K::InstalledHint)))
     }
 
-    /// Origem do mod pelo prefixo do id.
     fn mod_source(&self, mod_id: &str) -> String {
         if mod_id.starts_with("local:") {
             return self.t(K::SrcLocal);

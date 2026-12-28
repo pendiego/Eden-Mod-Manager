@@ -14,7 +14,7 @@ use crate::emu::Kind as Emu;
 use crate::i18n::K;
 
 impl View {
-    pub(crate) fn open_guide(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_guide(&mut self, cx: &mut Context<Self>) {
         self.tab = Tab::Guide;
         cx.notify();
     }

@@ -210,7 +210,6 @@ pub(crate) fn btn(id: impl Into<ElementId>, kind: Kind, p: &Pal, cx: &App) -> Bu
     }
 }
 
-/// Botão de 40 px, com texto de 14 px e ícone de 16 px.
 pub(crate) fn btn_lg(id: impl Into<ElementId>, kind: Kind, p: &Pal, cx: &App) -> Button {
     let (px_, weight) = match kind {
         Kind::Outline => (sp::XL, FontWeight::NORMAL),
@@ -224,7 +223,6 @@ pub(crate) fn btn_lg(id: impl Into<ElementId>, kind: Kind, p: &Pal, cx: &App) ->
         .font_weight(weight)
 }
 
-/// Pílula de filtro que liga e desliga.
 pub(crate) fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, p: &Pal, cx: &App) -> Button {
     let label = label.into();
     let colors = if on {
@@ -313,7 +311,6 @@ pub(crate) fn switch(id: impl Into<ElementId>, label: impl Into<SharedString>, o
         )
 }
 
-/// Item da coluna de seções (Ajustes e Guia).
 pub(crate) fn nav_item(
     id: impl Into<ElementId>,
     i: Ico,
@@ -601,7 +598,6 @@ pub(crate) fn progress_track(id: impl Into<ElementId>, percent: Option<f32>, p: 
     div().w_full().h(u(sp::XS)).rounded_full().overflow_hidden().bg(p.border).child(fill)
 }
 
-/// Capa ou iniciais em um quadrado de `size` px.
 pub(crate) fn avatar(cover: Option<Arc<Image>>, initials: String, size: f32, p: &Pal) -> Div {
     let r = if size == 56. || size == dim::COVER { radius::LG } else { radius::MD };
     let text = if size <= dim::AVATAR {
@@ -626,7 +622,6 @@ pub(crate) fn avatar(cover: Option<Arc<Image>>, initials: String, size: f32, p: 
     }
 }
 
-/// Número de um passo; `on` destaca o atual.
 pub(crate) fn step_number(n: usize, on: bool, p: &Pal) -> Div {
     let (bg, fg) = if on { (p.primary, p.on_primary) } else { (p.badge, p.fg_soft) };
     div()

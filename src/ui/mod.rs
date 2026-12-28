@@ -56,9 +56,7 @@ pub(crate) enum Tab {
     Settings,
 }
 
-/// Ação de um item de menu.
 pub(crate) type Pick = Rc<dyn Fn(&mut View, &mut Window, &mut Context<View>)>;
-/// Rótulo, marcado, ação.
 pub(crate) type MenuItem = (String, bool, Pick);
 
 /// Acrescenta `items` a um menu. A ação roda depois de o menu fechar.
@@ -73,6 +71,14 @@ pub(crate) fn menu_items(menu: PopupMenu, items: &[MenuItem], view: &WeakEntity<
             });
         }))
     })
+}
+
+/// Botão que abre um menu: rótulo e seta.
+pub(crate) fn menu_btn(id: impl Into<ElementId>, label: String, p: &Pal, cx: &App) -> Button {
+    btn(id, Kind::Outline, p, cx)
+        .accessibility_label(label.clone())
+        .child(div().text_size(u(font::MD)).child(label))
+        .child(icon(Ico::Down).size(u(dim::ICON_MD)).ml(u(sp::XS)).text_color(p.muted))
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -96,7 +102,6 @@ pub(crate) struct View {
     pub(crate) mica_ok: bool,
     pub(crate) zoom: f32,
     pub(crate) tab: Tab,
-    /// Seção marcada na coluna do Guia.
     pub(crate) guide_section: usize,
     pub(crate) guide_scroll: ScrollHandle,
 
@@ -419,15 +424,11 @@ impl View {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let view = cx.weak_entity();
-        btn(id, Kind::Outline, p, cx)
-            .accessibility_label(label.clone())
-            .child(div().text_size(u(font::MD)).child(label))
-            .child(icon(Ico::Down).size(u(dim::ICON_MD)).ml(u(sp::XS)).text_color(p.muted))
+        menu_btn(id, label, p, cx)
             .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| menu_items(menu, &items, &view))
             .into_any_element()
     }
 
-    /// Item do trilho: ícone sobre o rótulo, numa pílula.
     fn rail_btn(&self, id: &'static str, i: AnyElement, label: String, on: bool, p: &Pal, cx: &App) -> Button {
         btn(id, Kind::Icon, p, cx)
             .w(u(dim::NAV_W))
@@ -547,7 +548,7 @@ impl View {
             .child(
                 slot().child(
                     self.rail_btn("nav-guide", ico(Ico::Help), self.t(K::GuideOpen), self.tab == Tab::Guide, p, cx)
-                        .on_click(cx.listener(|v, _, window, cx| v.open_guide(window, cx))),
+                        .on_click(cx.listener(|v, _, _, cx| v.open_guide(cx))),
                 ),
             )
             .child(
