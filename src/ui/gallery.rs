@@ -15,13 +15,14 @@ use super::widgets::{
     stat, step_number, switch, tab, text_box,
 };
 
-const ICONS: [Ico; 35] = [
+const ICONS: [Ico; 36] = [
     Ico::Mods,
     Ico::Nsz,
     Ico::Search,
     Ico::Refresh,
     Ico::Folder,
     Ico::Plus,
+    Ico::Minus,
     Ico::Chev,
     Ico::Play,
     Ico::Check,

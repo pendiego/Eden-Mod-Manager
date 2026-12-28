@@ -31,6 +31,7 @@ pub(crate) enum Ico {
     Refresh,
     Folder,
     Plus,
+    Minus,
     Chev,
     Play,
     Check,
@@ -80,6 +81,7 @@ static SEARCH: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="m229.66 218.
 static REFRESH: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="M224 48v48a8 8 0 0 1-8 8h-48a8 8 0 0 1 0-16h28.69l-14.63-14.63a79.56 79.56 0 0 0-56.13-23.43h-.45a79.52 79.52 0 0 0-55.89 22.77a8 8 0 0 1-11.18-11.44a96 96 0 0 1 135 .79L208 76.69V48a8 8 0 0 1 16 0m-37.59 135.29a80 80 0 0 1-112.47-.66L59.31 168H88a8 8 0 0 0 0-16H40a8 8 0 0 0-8 8v48a8 8 0 0 0 16 0v-28.69l14.63 14.63A95.43 95.43 0 0 0 130 222.06h.53a95.36 95.36 0 0 0 67.07-27.33a8 8 0 0 0-11.18-11.44Z"/>"#);
 static FOLDER: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="M216 72h-84.69L104 44.69A15.86 15.86 0 0 0 92.69 40H40a16 16 0 0 0-16 16v144.62A15.4 15.4 0 0 0 39.38 216h177.51A15.13 15.13 0 0 0 232 200.89V88a16 16 0 0 0-16-16M40 56h52.69l16 16H40Zm176 144H40V88h176Z"/>"#);
 static PLUS: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="M224 128a8 8 0 0 1-8 8h-80v80a8 8 0 0 1-16 0v-80H40a8 8 0 0 1 0-16h80V40a8 8 0 0 1 16 0v80h80a8 8 0 0 1 8 8"/>"#);
+static MINUS: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="M224 128a8 8 0 0 1-8 8H40a8 8 0 0 1 0-16h176a8 8 0 0 1 8 8"/>"#);
 static CHEV: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="m181.66 133.66l-80 80a8 8 0 0 1-11.32-11.32L164.69 128L90.34 53.66a8 8 0 0 1 11.32-11.32l80 80a8 8 0 0 1 0 11.32"/>"#);
 static PLAY: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="M232.4 114.49L88.32 26.35a16 16 0 0 0-16.2-.3A15.86 15.86 0 0 0 64 39.87v176.26A15.94 15.94 0 0 0 80 232a16.07 16.07 0 0 0 8.36-2.35l144.04-88.14a15.81 15.81 0 0 0 0-27ZM80 215.94V40l143.83 88Z"/>"#);
 static CHECK: LazyLock<Icon> = ph!(r#"<path fill="currentColor" d="m229.66 77.66l-128 128a8 8 0 0 1-11.32 0l-56-56a8 8 0 0 1 11.32-11.32L96 188.69L218.34 66.34a8 8 0 0 1 11.32 11.32"/>"#);
@@ -119,6 +121,7 @@ pub(crate) fn icon(i: Ico) -> Icon {
         Ico::Refresh => &REFRESH,
         Ico::Folder => &FOLDER,
         Ico::Plus => &PLUS,
+        Ico::Minus => &MINUS,
         Ico::Chev => &CHEV,
         Ico::Play => &PLAY,
         Ico::Check => &CHECK,

@@ -88,7 +88,7 @@ Compress NSP/XCI files and decompress NSZ/XCZ files. Games stored in a compresse
 | <img src="docs/screenshots/saves.png" alt="Save backups side panel with restore buttons" width="100%"> | <img src="docs/screenshots/dependencies.png" alt="Skyline and ARCropolis setup steps for Smash Ultimate" width="100%"> |
 | <sub><b>Saves</b> · Back up and restore a game's save</sub> | <sub><b>Smash Ultimate dependencies</b> · Skyline and ARCropolis setup</sub> |
 | <img src="docs/screenshots/nsz.png" alt="NSZ compression page" width="100%"> | <img src="docs/screenshots/settings.png" alt="General screen of Settings, with the column that switches between its four screens" width="100%"> |
-| <sub><b>NSZ compressor</b> · Compress NSP/XCI and decompress NSZ/XCZ</sub> | <sub><b>Settings, General</b> · One of four screens: General, Emulators, Catalog and tools, About</sub> |
+| <sub><b>NSZ compressor</b> · Compress NSP/XCI and decompress NSZ/XCZ</sub> | <sub><b>Settings, General</b> · Language, updates and interface size. Also: Emulators, Catalog and tools, About</sub> |
 | <img src="docs/screenshots/guide.png" alt="Guide page with first steps and troubleshooting" width="100%"> | <img src="docs/screenshots/onboarding.png" alt="First-run onboarding showing detected emulator folders" width="100%"> |
 | <sub><b>Guide</b> · First steps and troubleshooting</sub> | <sub><b>Onboarding</b> · Detected emulators and game counts</sub> |
 
