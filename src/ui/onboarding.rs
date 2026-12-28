@@ -208,11 +208,13 @@ impl View {
                 .id(("ob-step", n))
                 .aria_label(self.tv(K::ObStep, &[("n", &n.to_string()), ("total", "3")]))
                 .flex()
+                .min_w(u(92.))
                 .items_center()
                 .gap(u(sp::MD))
                 .child(dot)
                 .child(
                     div()
+                        .min_w_0()
                         .text_size(u(font::MD))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(if n == current { p.fg } else { p.muted })
@@ -228,9 +230,9 @@ impl View {
             .border_b_1()
             .border_color(p.border)
             .child(div().flex_1())
-            .child(div().flex().items_center().gap(u(sp::X3)).children(steps))
+            .child(div().flex().min_w_0().items_center().gap(u(sp::X3)).children(steps))
             .child(
-                div().flex_1().flex().justify_end().child(
+                div().flex_1().min_w(u(48.)).flex().justify_end().child(
                     btn("ob-skip", Kind::Ghost, p, cx)
                         // o texto encosta na borda da coluna; o respiro do hover sai para fora
                         .mr(u(-sp::LG))
@@ -371,7 +373,7 @@ impl View {
                             .flex_col()
                             .gap(u(sp::MD))
                             .child(title(self.t(K::ObWelcomeTitle)))
-                            .child(div().text_color(p.muted).child(self.t(K::ObWelcomeText))),
+                            .child(div().line_height(u(17.)).text_color(p.muted).child(self.t(K::ObWelcomeText))),
                     )
                     .child(
                         seg("ob-lang", self.t(K::Language), p)
@@ -399,7 +401,7 @@ impl View {
                     .flex_col()
                     .gap(u(sp::MD))
                     .child(title(heading.clone()))
-                    .child(div().text_color(p.muted).child(self.t(K::ObEmuText))),
+                    .child(div().line_height(u(18.)).text_color(p.muted).child(self.t(K::ObEmuText))),
             );
         if ob.emus.is_empty() {
             return col
@@ -422,7 +424,7 @@ impl View {
                 .aria_label(heading)
                 .flex()
                 .flex_wrap()
-                .gap(u(sp::XL))
+                .gap(u(17.))
                 .children(cards),
         );
         if let Some(f) = ob.pick.and_then(|k| ob.emus.iter().find(|e| e.kind == k)) {
@@ -486,6 +488,7 @@ impl View {
             .items_center()
             .justify_center()
             .gap(u(sp::MD))
+            .line_height(relative(1.2))
             .min_w(u(180.))
             .min_h(u(224.))
             .px(u(sp::LG))
@@ -545,7 +548,7 @@ impl View {
                 .flex()
                 .items_center()
                 .gap(u(sp::XL))
-                .p(u(sp::XL))
+                .p(u(sp::XL - 1.))
                 .rounded(u(radius::LG))
                 .bg(p.panel)
                 .border_1()
@@ -589,7 +592,7 @@ impl View {
                     .flex_col()
                     .gap(u(sp::MD))
                     .child(title(self.t(K::ObReadyTitle)))
-                    .children(set.map(|s| div().text_color(p.muted).child(s))),
+                    .children(set.map(|s| div().line_height(u(18.)).text_color(p.muted).child(s))),
             )
             .child(
                 div()

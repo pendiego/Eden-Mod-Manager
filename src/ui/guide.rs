@@ -19,7 +19,8 @@ impl View {
         cx.notify();
     }
 
-    pub(crate) fn render_guide(&mut self, p: &Pal, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_guide(&mut self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let compact = self.compact_page(window);
         let nav = [
             ("guide-nav-start", Ico::Flag, K::GuideStart),
             ("guide-nav-trouble", Ico::Wrench, K::GuideTrouble),
@@ -30,7 +31,7 @@ impl View {
             nav_item(id, i, self.t(k), self.guide_section == ix, p)
                 .on_click(cx.listener(move |v, _, _, cx| {
                     v.guide_section = ix;
-                    v.guide_scroll.scroll_to_top_of_item(ix);
+                    v.guide_scroll.scroll_to_top_of_item(ix + usize::from(compact));
                     cx.notify();
                 }))
                 .test_support()
@@ -52,7 +53,7 @@ impl View {
             nsz.into_any_element(),
             legal.into_any_element(),
         ];
-        page(self.t(K::GuideOpen), nav, "guide-body", &self.guide_scroll, sp::PAGE, sections, p)
+        page(self.t(K::GuideOpen), nav, "guide-body", &self.guide_scroll, sp::PAGE, sections, compact, p)
     }
 
     fn guide_start(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
@@ -71,7 +72,7 @@ impl View {
                 .flex()
                 .flex_col()
                 .gap(u(sp::MD))
-                .p(u(sp::XL))
+                .p(u(sp::XL - 1.))
                 .child(
                     div()
                         .flex()
@@ -85,18 +86,19 @@ impl View {
         let heading = div()
             .flex()
             .flex_col()
-            .flex_1()
+            .flex_grow(1.)
+            .flex_basis(u(240.))
             .min_w_0()
             .gap(u(sp::MD))
-            .child(div().text_size(u(font::XL)).font_weight(FontWeight::SEMIBOLD).child(self.t(K::ObReadyTitle)))
-            .child(div().text_color(p.muted).child(self.t(K::GuideSub)));
+            .child(div().text_size(u(font::XL)).line_height(u(24.)).font_weight(FontWeight::SEMIBOLD).child(self.t(K::ObReadyTitle)))
+            .child(div().line_height(u(17.)).text_color(p.muted).child(self.t(K::GuideSub)));
         div()
             .flex()
             .flex_col()
             .flex_none()
             .gap(u(sp::PAGE))
             .child(
-                div().flex().items_center().gap(u(sp::XL)).child(heading).child(
+                div().flex().flex_wrap().items_center().gap(u(sp::XL)).child(heading).child(
                     btn_lg("guide-replay", Kind::Default, p, cx)
                         .label(self.t(K::GuideReplay))
                         .off(self.busy)
@@ -107,7 +109,11 @@ impl View {
     }
 
     fn guide_trouble(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
-        let row = |title: K, body: K, last: bool| setting_row(self.t(title), Some(self.t(body)), last, p).min_h(u(72.));
+        let row = |title: K, body: K, last: bool| {
+            setting_row(div().w_full().child(self.t(title)), Some(self.t(body)), last, p)
+                .min_h(u(72.))
+                .line_height(relative(1.2))
+        };
         let folder = btn("guide-folder", Kind::Default, p, cx)
             .label(self.t(K::ChooseFolder))
             .off(self.busy)

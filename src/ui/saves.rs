@@ -118,6 +118,7 @@ impl View {
                     .flex_col()
                     .min_w_0()
                     .gap(u(sp::XS))
+                    .line_height(gpui_kit::relative(1.2))
                     .child(div().text_size(u(font::LG)).font_weight(FontWeight::SEMIBOLD).child(self.t(K::Saves)))
                     .child(div().truncate().text_size(u(font::MD)).text_color(p.muted).child(name)),
             )
@@ -205,6 +206,8 @@ impl View {
             .child(div().text_size(u(font::MD)).font_weight(FontWeight::NORMAL).child(open_label))
             .on_click(cx.listener(|v, _, window, cx| v.open_save_folder(window, cx)));
         div()
+            .id("saves-body")
+            .overflow_y_scroll()
             .flex()
             .flex_col()
             .size_full()
@@ -224,6 +227,7 @@ impl View {
                 div()
                     .flex_none()
                     .text_size(u(font::SM))
+                    .line_height(u(14.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.muted)
                     .child(self.t(K::SavesBackups)),

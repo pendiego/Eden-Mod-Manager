@@ -6,7 +6,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, relative,
+    ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 use super::theme::{Pal, dim, font, sp, u};
@@ -104,7 +104,8 @@ impl View {
         .detach();
     }
 
-    pub(crate) fn render_settings(&self, p: &Pal, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_settings(&self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let compact = self.compact_page(window);
         let nav = [
             ("set-nav-general", Ico::Sliders, K::SetGeneral),
             ("set-nav-emus", Ico::Gamepad, K::SetEmus),
@@ -115,7 +116,7 @@ impl View {
             nav_item(id, i, self.t(k), self.settings.section == ix, p)
                 .on_click(cx.listener(move |v, _, _, cx| {
                     v.settings.section = ix;
-                    v.settings.scroll.scroll_to_top_of_item(ix);
+                    v.settings.scroll.scroll_to_top_of_item(ix + usize::from(compact));
                     cx.notify();
                 }))
                 .test_support()
@@ -139,7 +140,7 @@ impl View {
                 .flex_none()
                 .flex_wrap()
                 .items_start()
-                .gap(u(sp::PAGE))
+                .gap(u(if compact { sp::LG } else { sp::PAGE }))
                 .child(
                     div()
                         .flex_none()
@@ -155,7 +156,11 @@ impl View {
                 .into_any_element()
         });
 
-        page(self.t(K::NavSettings), nav, "settings-body", &self.settings.scroll, sp::X3, sections.collect(), p)
+        page(self.t(K::NavSettings), nav, "settings-body", &self.settings.scroll, sp::X3, sections.collect(), compact, p)
+    }
+
+    pub(super) fn compact_page(&self, window: &Window) -> bool {
+        f32::from(window.viewport_size().width) / self.zoom < dim::RAIL + dim::SIDEBAR + 2. * sp::PAGE + 360.
     }
 
     fn general_card(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
@@ -190,7 +195,12 @@ impl View {
                 ),
             )
             .child(
-                setting_row(auto.clone(), Some(self.tv(K::SetVersion, &[("v", env!("CARGO_PKG_VERSION"))])), true, p)
+                setting_row(
+                    div().w_full().child(auto.clone()),
+                    Some(self.tv(K::SetVersion, &[("v", env!("CARGO_PKG_VERSION"))])),
+                    true,
+                    p,
+                )
                     .child(
                         btn("set-check", Kind::Default, p, cx)
                             .label(self.t(K::SetCheckNow))
@@ -215,6 +225,7 @@ impl View {
             let name = i18n::emu_name(kind);
             let title = div()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(u(sp::MD))
                 .child(name)
@@ -316,7 +327,7 @@ fn about_card(legal: String, repo: String, releases: String, p: &Pal, cx: &mut C
 }
 
 pub(super) fn section_title(text: String) -> Div {
-    div().text_size(u(font::LG)).font_weight(FontWeight::SEMIBOLD).child(text)
+    div().text_size(u(font::LG)).line_height(u(20.)).font_weight(FontWeight::SEMIBOLD).child(text)
 }
 
 /// Coluna de seções à esquerda e conteúdo rolável; cada seção é filha direta, para
@@ -328,8 +339,25 @@ pub(super) fn page(
     scroll: &ScrollHandle,
     gap: f32,
     sections: Vec<AnyElement>,
+    compact: bool,
     p: &Pal,
 ) -> AnyElement {
+    let nav = div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .gap(u(sp::XS))
+        .when(!compact, |d| d.w(u(dim::SIDEBAR)).p(u(sp::LG)).border_r_1().border_color(p.border))
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .h(u(48.))
+                .px(u(sp::LG))
+                .child(section_title(title)),
+        )
+        .children(nav);
     let body: Stateful<Div> = div()
         .id(id)
         .size_full()
@@ -338,36 +366,16 @@ pub(super) fn page(
         .flex()
         .flex_col()
         .gap(u(gap))
-        .p(u(sp::PAGE))
-        .children(sections);
+        .p(u(if compact { sp::XL } else { sp::PAGE }));
+    // No zoom alto, a navegação rola junto com as seções em vez de apertar os controles.
+    let (sidebar, body) = if compact { (None, body.child(nav)) } else { (Some(nav), body) };
+    let body = body.children(sections);
     div()
         .flex()
         .flex_1()
         .min_w_0()
         .min_h_0()
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .gap(u(sp::XS))
-                .w(u(dim::SIDEBAR))
-                // zoom alto: a coluna não pode tomar o conteúdo todo
-                .max_w(relative(0.45))
-                .p(u(sp::LG))
-                .border_r_1()
-                .border_color(p.border)
-                .child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .h(u(48.))
-                        .px(u(sp::LG))
-                        .child(section_title(title)),
-                )
-                .children(nav),
-        )
+        .children(sidebar)
         .child(div().relative().flex_1().min_w_0().min_h_0().child(body).vertical_scrollbar(scroll))
         .into_any_element()
 }

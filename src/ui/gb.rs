@@ -260,7 +260,15 @@ impl View {
             .items_center()
             .gap(u(sp::MD))
             .child(icon(Ico::Alert).size(u(dim::ICON_MD)).text_color(p.warn_fg))
-            .child(div().text_size(u(font::SM)).text_color(p.muted).child(self.t(K::GbWarnLine)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(u(font::SM))
+                    .line_height(u(14.))
+                    .text_color(p.muted)
+                    .child(self.t(K::GbWarnLine)),
+            )
     }
 
     /// Busca, menus de tipo, ordem e modo, "Destaques" e o filtro NSFW.

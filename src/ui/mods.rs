@@ -1120,10 +1120,16 @@ impl View {
     /// Biblioteca e, ao lado, o jogo aberto (cabeçalho, abas e barra fixos) ou a Home.
     pub(crate) fn render_mods(&mut self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.sync_rows(window);
-        let pane = div().flex().flex_col().flex_1().min_w_0().min_h_0();
+        let size = window.viewport_size();
+        let width = f32::from(size.width) / self.zoom;
+        let detail = self.emu_dir.is_some() && self.selected_game().is_some();
+        // Em janelas estreitas, o logotipo volta à biblioteca sem espremer o jogo.
+        let library = !detail || width >= 850.;
+        let stacked = library && width < 660.;
+        let pane = div().id("workspace").flex().flex_col().flex_1().min_w_0().min_h_0().overflow_y_scroll();
         let pane = if self.emu_dir.is_none() {
             pane.child(self.render_no_emu(p, cx))
-        } else if self.selected_game().is_none() {
+        } else if !detail {
             pane.child(self.render_home(p, cx))
         } else {
             let pal = *p;
@@ -1131,19 +1137,36 @@ impl View {
                 self.mods.list.clone(),
                 cx.processor(move |v: &mut View, ix: usize, _, cx| v.render_row(ix, &pal, cx)),
             );
+            // No Smash, as dependências vêm primeiro e a barra fica fixa abaixo da lista.
+            let checklist = self.mods.pane == Pane::Installed
+                && self.is_smash()
+                && self.mods.rows.iter().any(|row| matches!(row, Row::Fw { missing: Some(list) } if !list.is_empty()));
             pane.children(self.render_header(p, cx))
                 .child(self.render_tabs(p, cx))
-                .child(self.render_toolbar(p, cx))
+                .when(!checklist, |d| d.child(self.render_toolbar(p, cx)))
+                .when(checklist, |d| d.child(div().flex_none().h(u(sp::XXL))))
                 .child(
                     div()
                         .relative()
                         .flex_1()
-                        .min_h_0()
+                        .min_h(size.height * 0.45)
                         .child(rows.size_full().px(u(sp::PAGE)).pb(u(sp::PAGE)))
                         .vertical_scrollbar(&self.mods.list),
                 )
+                .when(checklist, |d| d.child(self.render_toolbar(p, cx)))
         };
-        div().flex().flex_1().min_h_0().child(self.render_library(p, cx)).child(pane).into_any_element()
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .when(stacked, |d| d.flex_col())
+            .when(library, |d| {
+                d.child(self.render_library(p, cx).when(stacked, |l| {
+                    l.w_full().h(size.height * 0.5).min_h(u(180.))
+                }))
+            })
+            .child(pane)
+            .into_any_element()
     }
 
     /// Passos para instalar Skyline e ARCropolis. O botão só aparece na aba Mods (o Guia só mostra os passos).
@@ -1169,6 +1192,7 @@ impl View {
                         .flex()
                         .flex_col()
                         .gap(u(sp::MD))
+                        .line_height(u(17.))
                         .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(title)))
                         .child(
                             div()
@@ -1218,6 +1242,7 @@ impl View {
                         .flex()
                         .flex_col()
                         .gap(u(sp::MD))
+                        .line_height(u(17.))
                         .p(u(sp::XL))
                         .rounded(u(radius::LG))
                         .bg(p.warn_bg)
@@ -1330,7 +1355,8 @@ impl View {
     fn render_library(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let (n, pal) = (self.mods.shown_games.len(), *p);
         let games: AnyElement = if n == 0 {
-            div().p(u(sp::MD)).text_color(p.muted).child(self.t(K::NoGames)).into_any_element()
+            let message = if self.mods.games.is_empty() { K::NoGames } else { K::NothingMatches };
+            div().p(u(sp::MD)).text_color(p.muted).child(self.t(message)).into_any_element()
         } else {
             div()
                 .relative()
@@ -1467,13 +1493,15 @@ impl View {
                 .flex_none()
                 .items_center()
                 .gap(u(sp::XL))
-                .h(u(104.))
+                .flex_wrap()
+                .min_h(u(104.))
+                .py(u(sp::XXL))
                 .px(u(sp::PAGE))
                 .child(avatar(cover, model::initials(&name), dim::COVER, p))
                 .child(
                     div()
                         .flex_1()
-                        .min_w_0()
+                        .min_w(u(156.))
                         .flex()
                         .flex_col()
                         .gap(u(sp::MD))
@@ -1542,6 +1570,7 @@ impl View {
         div()
             .flex()
             .flex_none()
+            .flex_wrap()
             .gap(u(sp::X3))
             .px(u(sp::PAGE))
             .border_b_1()
@@ -1810,6 +1839,7 @@ impl View {
         row_box(last, p)
             .id(("installed", n))
             .h(u(68.))
+            .line_height(relative(1.2))
             .gap(u(sp::LG))
             .child(lead)
             .child(

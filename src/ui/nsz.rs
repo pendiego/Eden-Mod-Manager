@@ -756,7 +756,6 @@ impl View {
         div()
             .id(SharedString::from(g.key.clone()))
             .w_full()
-            .when(ix + 1 < self.nsz.groups.len(), |d| d.pb(u(sp::LG)))
             .child(
                 panel(p).child(head).when(open, |d| {
                     d.child(

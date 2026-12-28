@@ -694,6 +694,7 @@ impl View {
                         div()
                             .flex_none()
                             .text_size(u(font::XL))
+                            .line_height(u(24.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(m.entry.name.clone()),
                     )
@@ -898,6 +899,8 @@ mod window_tests {
     fn rail_opens_pages(cx: &mut TestAppContext) {
         let (window, view) = open(cx);
         cx.update_window(window, |_, window, cx| {
+            // A leitura do emulador roda fora do executor de teste.
+            view.update(cx, |v, _| v.emu_ready = true);
             window.render_frame(cx);
             window.click("nav-settings", cx);
             window.render_frame(cx);

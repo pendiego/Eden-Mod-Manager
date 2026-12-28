@@ -45,6 +45,7 @@ impl View {
                     .flex_col()
                     .flex_none()
                     .gap(u(sp::MD))
+                    .line_height(gpui_kit::relative(1.2))
                     .child(div().text_size(u(font::XL)).font_weight(FontWeight::SEMIBOLD).child(self.t(K::Home)))
                     .child(div().text_size(u(font::MD)).text_color(p.muted).child(sub)),
             )
@@ -55,7 +56,7 @@ impl View {
                     .flex_col()
                     .flex_none()
                     .gap(u(sp::LG))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(K::YourGames)))
+                    .child(div().line_height(u(17.)).font_weight(FontWeight::SEMIBOLD).child(self.t(K::YourGames)))
                     .child(div().flex().flex_wrap().gap(u(sp::LG)).children(cards)),
             )
             .into_any_element()
@@ -70,10 +71,10 @@ impl View {
             .flex()
             .items_center()
             .gap(u(sp::MD))
-            .h(u(56.))
+            .min_h(u(56.))
             .px(u(sp::XL))
             .child(icon(Ico::ArrowUp).size(u(dim::ICON_NAV)).text_color(p.warn_fg))
-            .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(self.t(K::AvailableUpdates)))
+            .child(div().flex_1().min_w_0().font_weight(FontWeight::SEMIBOLD).child(self.t(K::AvailableUpdates)))
             .child(
                 btn("home-update-all", Kind::Primary, p, cx)
                     .label(self.t(K::UpdateAll))
