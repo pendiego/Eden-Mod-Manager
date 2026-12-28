@@ -154,7 +154,7 @@ For other games, the app can install Skyline when a mod includes `romfs/skyline/
 
 ## Settings and data folders
 
-Click **Settings** in the left bar. The page has four sections: General (language, adult content, update checks; window transparency on Windows 11), Emulator folders, Catalog and tools (catalog, cache and the NSZ tool) and About. The interface supports English and Portuguese. The app checks for updates on launch by default.
+Click **Settings** in the left bar. It has four screens, picked in the column on the left: General (language, adult content, update checks; window transparency on Windows 11), Emulator folders, Catalog and tools (catalog, cache and the NSZ tool) and About. The interface supports English and Portuguese. The app checks for updates on launch by default.
 
 When you upgrade from an older version, the interface preferences (language, window transparency, automatic update check, GameBanana filters and the first-run guide state) reset to their defaults once, because they are now stored in the app's configuration file instead of the old interface storage. Emulator folders, installed mods and the cache are kept.
 

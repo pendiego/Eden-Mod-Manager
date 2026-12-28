@@ -110,7 +110,7 @@ impl View {
             nav_item(id, i, self.t(k), self.settings.section == ix, p)
                 .on_click(cx.listener(move |v, _, _, cx| {
                     v.settings.section = ix;
-                    v.settings.scroll.scroll_to_top_of_item(ix + usize::from(compact));
+                    v.settings.scroll.set_offset(Default::default());
                     cx.notify();
                 }))
                 .test_support()
@@ -118,39 +118,37 @@ impl View {
         });
         let nav: Vec<_> = nav.collect();
 
-        let sections = [
-            (K::SetGeneral, self.paired(K::SetGeneralSub), self.general_card(p, cx)),
-            (K::SetFolders, self.paired(K::SetFoldersSub), self.folders_card(p, cx)),
-            (K::SetCatalog, self.paired(K::SetCatalogSub), self.catalog_card(p, cx)),
-            (
+        let (head, sub, card) = match self.settings.section {
+            0 => (K::SetGeneral, self.paired(K::SetGeneralSub), self.general_card(p, cx)),
+            1 => (K::SetFolders, self.paired(K::SetFoldersSub), self.folders_card(p, cx)),
+            2 => (K::SetCatalog, self.paired(K::SetCatalogSub), self.catalog_card(p, cx)),
+            _ => (
                 K::SetAbout,
                 div().child(format!("Eden Mod Manager {}", env!("CARGO_PKG_VERSION"))),
                 about_card(self.paired(K::SetLegal), self.t(K::SetRepo), self.t(K::SetReleases), p, cx),
             ),
-        ];
-        let sections = sections.into_iter().map(|(head, sub, card)| {
-            div()
-                .flex()
-                .flex_none()
-                .flex_wrap()
-                .items_start()
-                .gap(u(if compact { sp::LG } else { sp::PAGE }))
-                .child(
-                    div()
-                        .flex_none()
-                        .w(u(LABEL_W))
-                        .flex()
-                        .flex_col()
-                        .gap(u(sp::MD))
-                        .pt(u(sp::LG))
-                        .child(section_title(self.t(head)))
-                        .child(div().text_size(u(font::SM)).line_height(u(18.)).text_color(p.muted).child(sub)),
-                )
-                .child(card.flex_grow(1.).flex_basis(u(CARD_BASIS)).min_w_0().max_w_full())
-                .into_any_element()
-        });
+        };
+        let section = div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .items_start()
+            .gap(u(if compact { sp::LG } else { sp::PAGE }))
+            .child(
+                div()
+                    .flex_none()
+                    .w(u(LABEL_W))
+                    .flex()
+                    .flex_col()
+                    .gap(u(sp::MD))
+                    .pt(u(sp::LG))
+                    .child(section_title(self.t(head)))
+                    .child(div().text_size(u(font::SM)).line_height(u(18.)).text_color(p.muted).child(sub)),
+            )
+            .child(card.flex_grow(1.).flex_basis(u(CARD_BASIS)).min_w_0().max_w_full())
+            .into_any_element();
 
-        page(self.t(K::NavSettings), nav, "settings-body", &self.settings.scroll, sp::X3, sections.collect(), compact, p)
+        page(self.t(K::NavSettings), nav, "settings-body", &self.settings.scroll, sp::X3, vec![section], compact, p)
     }
 
     pub(super) fn compact_page(&self, window: &Window) -> bool {
@@ -327,8 +325,7 @@ pub(super) fn section_title(text: String) -> Div {
     div().text_size(u(font::LG)).line_height(u(20.)).font_weight(FontWeight::SEMIBOLD).child(text)
 }
 
-/// Coluna de seções à esquerda e conteúdo rolável; cada seção é filha direta, para
-/// `scroll_to_top_of_item` achá-la pelo índice.
+/// Cada seção é filha direta, para o `scroll_to_top_of_item` do Guia achá-la pelo índice.
 pub(super) fn page(
     title: String,
     nav: Vec<AnyElement>,
