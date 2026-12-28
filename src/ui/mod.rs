@@ -31,7 +31,7 @@ use gpui_kit::component::{ActiveTheme as _, Theme};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, AppContext as _, AsyncWindowContext, Context, ElementId, Entity, FontWeight, InteractiveElement as _,
-    IntoElement, KeyBinding, ParentElement as _, PromptButton, PromptLevel, Render, Role, SharedString,
+    IntoElement, KeyBinding, ParentElement as _, PromptButton, PromptLevel, Render, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, div, img, relative,
 };
 
@@ -98,6 +98,7 @@ pub(crate) struct View {
     pub(crate) tab: Tab,
     /// Seção marcada na coluna do Guia.
     pub(crate) guide_section: usize,
+    pub(crate) guide_scroll: ScrollHandle,
 
     pub(crate) emu: Emu,
     /// Pasta de dados do emulador atual; `None` = não encontrada.
@@ -275,6 +276,7 @@ impl View {
             zoom: 1.,
             tab: Tab::Mods,
             guide_section: 0,
+            guide_scroll: ScrollHandle::default(),
             emu: Emu::default(),
             emu_dir: None,
             emu_ready: false,

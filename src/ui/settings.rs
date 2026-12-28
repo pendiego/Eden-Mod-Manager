@@ -1,14 +1,16 @@
-//! Diálogo de Configurações.
+//! Página Ajustes e o esqueleto de seções que o Guia também usa.
 
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::test::TestSupportExt as _;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, div,
+    ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, relative,
 };
 
-use super::theme::{Pal, font, sp, u};
-use super::widgets::{BtnExt as _, Kind, btn, check, seg, seg_btn, small, tip};
+use super::theme::{Pal, dim, font, sp, u};
+use super::widgets::{BtnExt as _, Ico, Kind, Tone, badge, btn, nav_item, panel, seg, seg_btn, setting_row, switch};
 use super::{Tab, View, block, model, run};
 use crate::app::{self, AppHandle, EmuDir};
 use crate::i18n::{self, K, Lang};
@@ -17,11 +19,17 @@ use crate::prefs::{self, StorageInfo};
 const REPO: &str = "https://github.com/pendiego/Eden-Mod-Manager";
 const RELEASES: &str = "https://github.com/pendiego/Eden-Mod-Manager/releases/latest";
 
+/// Coluna do nome de cada seção; abaixo da largura útil (900) o cartão desce.
+const LABEL_W: f32 = 256.;
+const CARD_BASIS: f32 = 900. - LABEL_W - sp::PAGE;
+
 #[derive(Default)]
 pub(crate) struct SettingsState {
     /// Seção marcada na coluna lateral.
     pub(crate) section: usize,
-    emu_dirs: Vec<EmuDir>,
+    scroll: ScrollHandle,
+    /// Pasta de cada emulador e quantos jogos há nela.
+    emu_dirs: Vec<(EmuDir, usize)>,
     storage: Option<StorageInfo>,
 }
 
@@ -43,7 +51,21 @@ impl View {
         let app = self.app.clone();
         cx.spawn_in(window, async move |this, cx| {
             let a = app.clone();
-            let dirs = run(&this, cx, block(move || Ok(app::get_emu_dirs(a)))).await.unwrap_or_default();
+            let dirs = run(
+                &this,
+                cx,
+                block(move || {
+                    Ok(app::get_emu_dirs(a.clone())
+                        .into_iter()
+                        .map(|d| {
+                            let games = if d.dir.is_some() { app::count_games(a.clone(), d.kind) } else { 0 };
+                            (d, games)
+                        })
+                        .collect())
+                }),
+            )
+            .await
+            .unwrap_or_default();
             this.update(cx, |v, cx| {
                 v.settings.emu_dirs = dirs;
                 cx.notify();
@@ -83,180 +105,269 @@ impl View {
     }
 
     pub(crate) fn render_settings(&self, p: &Pal, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.t(K::Settings);
-        let muted = |s: String| small(s, p.muted);
-        let size = |n: u64| model::fmt_size(n, self.lang);
-        let (cache, tools) = self.settings.storage.as_ref().map_or((0, 0), |s| (s.cache_bytes, s.tools_bytes));
-        let cache = if cache > 0 { size(cache) } else { "0 KB".into() };
-
-        let langs = [(Lang::Pt, "Português"), (Lang::En, "English")].map(|(lang, name)| {
-            seg_btn(name, name, self.lang == lang, p, cx)
-                .on_click(cx.listener(move |v, _, window, cx| v.set_lang(lang, window, cx)))
-        });
-        let dirs = self.settings.emu_dirs.iter().map(|d| {
-            let kind = d.kind;
-            let name = i18n::emu_name(kind);
-            let path = d.dir.clone().unwrap_or_else(|| self.t(K::NotFound));
-            div()
-                .flex()
-                .items_center()
-                .gap(u(sp::MD))
-                .child(div().flex_none().w(u(64.)).font_weight(FontWeight::SEMIBOLD).child(name))
-                .child(
-                    small(path.clone(), p.muted)
-                        .id(name)
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .tooltip(tip(path)),
-                )
-                .child(
-                    btn(("set-dir", kind as usize), Kind::Default, p, cx)
-                        .label(self.t(K::Change))
-                        .accessibility_label(format!("{name}: {}", self.t(K::Change)))
-                        .off(self.busy)
-                        .on_click(cx.listener(move |v, _, window, cx| v.change_dir(kind, window, cx))),
-                )
-        });
-
-        let language = self.t(K::Language);
-        let rows = [
-            Some((language.clone(), column().child(seg("set-lang", language, p).children(langs)))),
-            self.mica_ok.then(|| {
-                let mica = check("set-mica", self.t(K::SetMica), self.prefs.mica)
-                    .on_change(cx.listener(|v, on: &bool, window, cx| v.set_mica(*on, window, cx)));
-                (self.t(K::SetAppearance), column().child(mica))
-            }),
-            Some((
-                self.t(K::SetUpdates),
-                column()
-                    .child(muted(self.tv(K::SetVersion, &[("v", env!("CARGO_PKG_VERSION"))])))
-                    .child(check("set-auto", self.t(K::SetAutoCheck), self.prefs.auto_update).on_change(cx.listener(
-                        |v, on: &bool, _, cx| {
-                            v.prefs.auto_update = *on;
-                            v.save_prefs(cx);
-                        },
-                    )))
-                    .child(
-                        btn("set-check", Kind::Default, p, cx)
-                            .label(self.t(K::UpdCheck))
-                            .off(self.busy)
-                            .on_click(cx.listener(|v, _, window, cx| v.check_update(window, cx))),
-                    ),
-            )),
-            Some((
-                "GameBanana".to_string(),
-                column()
-                    .child(
-                        check("set-nsfw", self.t(K::FilterNsfw), self.prefs.hide_nsfw)
-                            .on_change(cx.listener(|v, _: &bool, window, cx| v.toggle_nsfw(window, cx))),
-                    )
-                    .child(muted(self.t(K::FilterNsfwTip))),
-            )),
-            Some((
-                self.t(K::SetFolders),
-                column().child(div().w_full().flex().flex_col().gap(u(sp::MD)).children(dirs)),
-            )),
-            Some((
-                self.t(K::SetCatalog),
-                column()
-                    .children(self.catalog_date().map(muted))
-                    .child(muted(self.tv(K::SetCache, &[("size", &cache)])))
-                    .child(
-                        buttons()
-                            .child(
-                                btn("set-refresh", Kind::Default, p, cx)
-                                    .label(self.t(K::RefreshCatalog))
-                                    .off(self.busy || self.emu_dir.is_none())
-                                    .on_click(cx.listener(|v, _, window, cx| v.load_catalog(true, window, cx))),
-                            )
-                            .child(
-                                btn("set-clear", Kind::Default, p, cx)
-                                    .label(self.t(K::SetClear))
-                                    .off(self.busy)
-                                    .on_click(cx.listener(|v, _, window, cx| {
-                                        v.clean(prefs::clear_cache, K::SetCleared, window, cx)
-                                    })),
-                            ),
-                    ),
-            )),
-            Some((
-                self.t(K::SetNsz),
-                column()
-                    .child(muted(if tools > 0 { size(tools) } else { self.t(K::SetNszNone) }))
-                    .child(
-                        btn("set-tools", Kind::Default, p, cx)
-                            .label(self.t(K::SetNszRemove))
-                            .off(self.busy || self.nsz_running() || tools == 0)
-                            .on_click(cx.listener(|v, _, window, cx| {
-                                v.clean(prefs::remove_tools, K::SetNszRemoved, window, cx)
-                            })),
-                    ),
-            )),
-            Some((
-                self.t(K::SetAbout),
-                column()
-                    .child(
-                        buttons()
-                            .child(
-                                btn("set-repo", Kind::Default, p, cx)
-                                    .label(self.t(K::SetRepo))
-                                    .on_click(|_, _, cx| cx.open_url(REPO)),
-                            )
-                            .child(
-                                btn("set-releases", Kind::Default, p, cx)
-                                    .label(self.t(K::SetReleases))
-                                    .on_click(|_, _, cx| cx.open_url(RELEASES)),
-                            ),
-                    )
-                    .child(muted(self.t(K::SetLegal))),
-            )),
+        let nav = [
+            ("set-nav-general", Ico::Sliders, K::SetGeneral),
+            ("set-nav-emus", Ico::Gamepad, K::SetEmus),
+            ("set-nav-catalog", Ico::Package, K::SetCatalog),
+            ("set-nav-about", Ico::Info, K::SetAbout),
         ];
-        let rows = rows.into_iter().flatten().enumerate().map(|(ix, (head, controls))| {
+        let nav = nav.into_iter().enumerate().map(|(ix, (id, i, k))| {
+            nav_item(id, i, self.t(k), self.settings.section == ix, p)
+                .on_click(cx.listener(move |v, _, _, cx| {
+                    v.settings.section = ix;
+                    v.settings.scroll.scroll_to_top_of_item(ix);
+                    cx.notify();
+                }))
+                .test_support()
+                .into_any_element()
+        });
+        let nav: Vec<_> = nav.collect();
+
+        let sections = [
+            (K::SetGeneral, self.t(K::SetGeneralSub), self.general_card(p, cx)),
+            (K::SetFolders, self.t(K::SetFoldersSub), self.folders_card(p, cx)),
+            (K::SetCatalog, self.t(K::SetCatalogSub), self.catalog_card(p, cx)),
+            (
+                K::SetAbout,
+                format!("Eden Mod Manager {}", env!("CARGO_PKG_VERSION")),
+                about_card(self.t(K::SetLegal), self.t(K::SetRepo), self.t(K::SetReleases), p, cx),
+            ),
+        ];
+        let sections = sections.into_iter().map(|(head, sub, card)| {
             div()
                 .flex()
-                .gap(u(sp::XL))
-                .py(u(sp::LG))
-                .when(ix > 0, |d| d.border_t_1().border_color(p.border_soft))
+                .flex_none()
+                .flex_wrap()
+                .items_start()
+                .gap(u(sp::PAGE))
                 .child(
                     div()
                         .flex_none()
-                        .w(u(150.))
-                        .pt(u(sp::XS))
-                        .text_size(u(font::MD))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(p.fg_soft)
-                        .child(head),
+                        .w(u(LABEL_W))
+                        .flex()
+                        .flex_col()
+                        .gap(u(sp::MD))
+                        .pt(u(sp::LG))
+                        .child(section_title(self.t(head)))
+                        .child(div().text_size(u(font::SM)).line_height(u(18.)).text_color(p.muted).child(sub)),
                 )
-                .child(controls)
+                .child(card.flex_grow(1.).flex_basis(u(CARD_BASIS)).min_w_0())
+                .into_any_element()
         });
 
-        div()
+        page(self.t(K::NavSettings), nav, "settings-body", &self.settings.scroll, sp::X3, sections.collect(), p)
+    }
+
+    fn general_card(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let langs = [(Lang::Pt, "Português"), (Lang::En, "English")].map(|(lang, name)| {
+            seg_btn(name, name, self.lang == lang, p, cx)
+                .w(u(96.))
+                .on_click(cx.listener(move |v, _, window, cx| v.set_lang(lang, window, cx)))
+        });
+        let language = self.t(K::Language);
+        let mica = self.mica_ok.then(|| {
+            let title = self.t(K::SetMica);
+            let toggle = switch("set-mica", title.clone(), self.prefs.mica, p)
+                .on_click(cx.listener(|v, _, window, cx| v.set_mica(!v.prefs.mica, window, cx)))
+                .test_support();
+            setting_row(title, Some(self.t(K::SetMicaSub)), false, p).child(toggle)
+        });
+        let nsfw = self.t(K::SetNsfw);
+        let auto = self.t(K::SetAutoCheck);
+        panel(p)
             .flex()
             .flex_col()
-            .flex_1()
-            .min_h_0()
-            .px(u(sp::PAGE))
-            .pt(u(sp::X3))
-            .child(div().flex_none().text_size(u(font::XL)).font_weight(FontWeight::SEMIBOLD).child(title))
             .child(
-                div().flex_1().min_h_0().child(
-                    div()
-                        .size_full()
-                        .overflow_y_scrollbar()
-                        .id("settings-body")
-                        .child(div().flex().flex_col().pb(u(sp::PAGE)).children(rows)),
+                setting_row(language.clone(), Some(self.t(K::LanguageSub)), false, p)
+                    .child(seg("set-lang", language, p).children(langs)),
+            )
+            .children(mica)
+            .child(
+                setting_row(nsfw.clone(), Some(self.t(K::SetNsfwSub)), false, p).child(
+                    switch("set-nsfw", nsfw, self.prefs.hide_nsfw, p)
+                        .on_click(cx.listener(|v, _, window, cx| v.toggle_nsfw(window, cx)))
+                        .test_support(),
                 ),
             )
-            .into_any_element()
+            .child(
+                setting_row(auto.clone(), Some(self.tv(K::SetVersion, &[("v", env!("CARGO_PKG_VERSION"))])), true, p)
+                    .child(
+                        btn("set-check", Kind::Default, p, cx)
+                            .label(self.t(K::SetCheckNow))
+                            .off(self.busy)
+                            .on_click(cx.listener(|v, _, window, cx| v.check_update(window, cx))),
+                    )
+                    .child(
+                        switch("set-auto", auto, self.prefs.auto_update, p)
+                            .on_click(cx.listener(|v, _, _, cx| {
+                                v.prefs.auto_update = !v.prefs.auto_update;
+                                v.save_prefs(cx);
+                            }))
+                            .test_support(),
+                    ),
+            )
+    }
+
+    fn folders_card(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let n = self.settings.emu_dirs.len();
+        let rows = self.settings.emu_dirs.iter().enumerate().map(|(ix, (d, games))| {
+            let kind = d.kind;
+            let name = i18n::emu_name(kind);
+            let title = div()
+                .flex()
+                .items_center()
+                .gap(u(sp::MD))
+                .child(name)
+                .when(kind == self.emu, |t| t.child(badge(self.t(K::SetActive), Tone::Plain, p)))
+                .when(d.dir.is_some(), |t| {
+                    t.child(badge(self.count_text(*games, None, K::Games1, K::GamesN), Tone::Plain, p))
+                });
+            let path = d.dir.clone().unwrap_or_else(|| self.t(K::NotFound));
+            setting_row(title, Some(path), ix + 1 == n, p).child(
+                btn(("set-dir", kind as usize), Kind::Default, p, cx)
+                    .label(self.t(K::Change))
+                    .accessibility_label(format!("{name}: {}", self.t(K::Change)))
+                    .off(self.busy)
+                    .on_click(cx.listener(move |v, _, window, cx| v.change_dir(kind, window, cx))),
+            )
+        });
+        panel(p).flex().flex_col().children(rows)
+    }
+
+    fn catalog_card(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let size = |n: u64| model::fmt_size(n, self.lang);
+        let (cache, tools) = self.settings.storage.as_ref().map_or((0, 0), |s| (s.cache_bytes, s.tools_bytes));
+        let cache = if cache > 0 { size(cache) } else { "0 KB".into() };
+        let info = match self.catalog.as_ref() {
+            Some(c) => self.tv(
+                K::SetCatalogInfo,
+                &[("date", &model::date(c.fetched_at as i64, self.lang)), ("size", &cache)],
+            ),
+            None => self.tv(K::SetCache, &[("size", &cache)]),
+        };
+        let nsz = if tools > 0 {
+            setting_row(self.t(K::SetNsz), Some(self.tv(K::SetNszInfo, &[("size", &size(tools))])), true, p).child(
+                btn("set-tools", Kind::Default, p, cx)
+                    .label(self.t(K::Remove))
+                    .off(self.busy || self.nsz_running())
+                    .on_click(cx.listener(|v, _, window, cx| {
+                        v.clean(prefs::remove_tools, K::SetNszRemoved, window, cx)
+                    })),
+            )
+        } else {
+            setting_row(self.t(K::SetNsz), Some(self.t(K::SetNszHint)), true, p)
+                .child(badge(self.t(K::SetNszNone), Tone::Plain, p))
+        };
+        panel(p)
+            .flex()
+            .flex_col()
+            .child(
+                setting_row(self.t(K::SetCatalogRow), Some(info), false, p)
+                    .child(
+                        btn("set-clear", Kind::Ghost, p, cx)
+                            .label(self.t(K::SetClear))
+                            .off(self.busy)
+                            .on_click(cx.listener(|v, _, window, cx| {
+                                v.clean(prefs::clear_cache, K::SetCleared, window, cx)
+                            })),
+                    )
+                    .child(
+                        btn("set-refresh", Kind::Default, p, cx)
+                            .label(self.t(K::UpdateMod))
+                            .accessibility_label(self.t(K::RefreshCatalog))
+                            .off(self.busy || self.emu_dir.is_none())
+                            .on_click(cx.listener(|v, _, window, cx| v.load_catalog(true, window, cx))),
+                    ),
+            )
+            .child(nsz)
     }
 }
 
-/// Coluna da direita de uma seção.
-fn column() -> Div {
-    div().flex_1().min_w_0().flex().flex_col().items_start().gap(u(sp::MD))
+fn about_card(legal: String, repo: String, releases: String, p: &Pal, cx: &mut Context<View>) -> Div {
+    let link = |id: &'static str, label: String, url: &'static str| -> Button {
+        btn(id, Kind::Default, p, cx).label(label).on_click(move |_, _, cx| cx.open_url(url))
+    };
+    panel(p)
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .min_h(u(56.))
+                .px(u(sp::XL))
+                .py(u(sp::MD))
+                .border_b_1()
+                .border_color(p.border_soft)
+                .text_size(u(font::SM))
+                .text_color(p.muted)
+                .child(legal),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(u(sp::MD))
+                .px(u(sp::XL))
+                .py(u(sp::LG))
+                .child(link("set-repo", repo, REPO))
+                .child(link("set-releases", releases, RELEASES)),
+        )
 }
 
-fn buttons() -> Div {
-    div().flex().flex_wrap().gap(u(sp::MD))
+pub(super) fn section_title(text: String) -> Div {
+    div().text_size(u(font::LG)).font_weight(FontWeight::SEMIBOLD).child(text)
+}
+
+/// Coluna de seções à esquerda e conteúdo rolável; cada seção é filha direta, para
+/// `scroll_to_top_of_item` achá-la pelo índice.
+pub(super) fn page(
+    title: String,
+    nav: Vec<AnyElement>,
+    id: &'static str,
+    scroll: &ScrollHandle,
+    gap: f32,
+    sections: Vec<AnyElement>,
+    p: &Pal,
+) -> AnyElement {
+    let body: Stateful<Div> = div()
+        .id(id)
+        .size_full()
+        .overflow_y_scroll()
+        .track_scroll(scroll)
+        .flex()
+        .flex_col()
+        .gap(u(gap))
+        .p(u(sp::PAGE))
+        .children(sections);
+    div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(u(sp::XS))
+                .w(u(dim::SIDEBAR))
+                // zoom alto: a coluna não pode tomar o conteúdo todo
+                .max_w(relative(0.45))
+                .p(u(sp::LG))
+                .border_r_1()
+                .border_color(p.border)
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .h(u(48.))
+                        .px(u(sp::LG))
+                        .child(section_title(title)),
+                )
+                .children(nav),
+        )
+        .child(div().relative().flex_1().min_w_0().min_h_0().child(body).vertical_scrollbar(scroll))
+        .into_any_element()
 }

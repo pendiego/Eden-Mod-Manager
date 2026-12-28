@@ -1,9 +1,16 @@
 //! Página Guia.
 
-use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _, Styled as _, Window, div};
+use gpui_kit::test::TestSupportExt as _;
+use gpui_kit::{
+    AnyElement, Context, Div, FontWeight, IntoElement as _, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, Window, div, relative,
+};
 
-use super::theme::{Pal, font, sp, u};
+use super::settings::{page, section_title};
+use super::theme::{Pal, dim, font, sp, u};
+use super::widgets::{BtnExt as _, Ico, Kind, btn, btn_lg, icon, nav_item, panel, setting_row};
 use super::{Tab, View};
+use crate::emu::Kind as Emu;
 use crate::i18n::K;
 
 impl View {
@@ -12,7 +19,115 @@ impl View {
         cx.notify();
     }
 
-    pub(crate) fn render_guide(&mut self, _p: &Pal, _window: &mut Window, _cx: &mut Context<Self>) -> AnyElement {
-        div().flex_1().p(u(sp::PAGE)).text_size(u(font::XL)).child(self.t(K::GuideOpen)).into_any_element()
+    pub(crate) fn render_guide(&mut self, p: &Pal, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let nav = [
+            ("guide-nav-start", Ico::Flag, K::GuideStart),
+            ("guide-nav-trouble", Ico::Wrench, K::GuideTrouble),
+            ("guide-nav-smash", Ico::Puzzle, K::GuideSmash),
+            ("guide-nav-nsz", Ico::Nsz, K::NszTitle),
+        ];
+        let nav = nav.into_iter().enumerate().map(|(ix, (id, i, k))| {
+            nav_item(id, i, self.t(k), self.guide_section == ix, p)
+                .on_click(cx.listener(move |v, _, _, cx| {
+                    v.guide_section = ix;
+                    v.guide_scroll.scroll_to_top_of_item(ix);
+                    cx.notify();
+                }))
+                .test_support()
+                .into_any_element()
+        });
+        let nav: Vec<_> = nav.collect();
+
+        let smash = section(self.t(K::GuideSmash))
+            .child(div().text_color(p.muted).child(self.t(K::DependenciesIntro)))
+            .child(self.render_fw_steps(p, cx));
+        let intro = if self.emu == Emu::Eden { K::NszIntro } else { K::NszIntroOther };
+        let nsz = section(self.t(K::NszTitle)).child(div().text_color(p.muted).child(self.t(intro)));
+        let legal = div().flex_none().text_size(u(font::SM)).text_color(p.muted).child(self.t(K::SetLegal));
+
+        let sections = vec![
+            self.guide_start(p, cx).into_any_element(),
+            self.guide_trouble(p, cx).into_any_element(),
+            smash.into_any_element(),
+            nsz.into_any_element(),
+            legal.into_any_element(),
+        ];
+        page(self.t(K::GuideOpen), nav, "guide-body", &self.guide_scroll, sp::PAGE, sections, p)
     }
+
+    fn guide_start(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let steps = [
+            (Ico::Gamepad, K::Ob1t, K::G1b),
+            (Ico::Update, K::Ob2t, K::Ob2b),
+            (Ico::Toggle, K::G3t, K::G3b),
+            (Ico::Save, K::G4t, K::G4b),
+        ];
+        let steps = steps.into_iter().enumerate().map(|(ix, (i, title, body))| {
+            panel(p)
+                // dois por linha; um só quando estreito
+                .flex_grow(1.)
+                .flex_basis(relative(0.4))
+                .min_w(u(240.))
+                .flex()
+                .flex_col()
+                .gap(u(sp::MD))
+                .p(u(sp::XL))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(u(sp::LG))
+                        .child(icon(i).size(u(dim::ICON_XL)))
+                        .child(section_title(format!("{}. {}", ix + 1, self.t(title)))),
+                )
+                .child(div().text_size(u(font::MD)).line_height(u(20.)).text_color(p.muted).child(self.t(body)))
+        });
+        let heading = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .gap(u(sp::MD))
+            .child(div().text_size(u(font::XL)).font_weight(FontWeight::SEMIBOLD).child(self.t(K::ObReadyTitle)))
+            .child(div().text_color(p.muted).child(self.t(K::GuideSub)));
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(u(sp::PAGE))
+            .child(
+                div().flex().items_center().gap(u(sp::XL)).child(heading).child(
+                    btn_lg("guide-replay", Kind::Default, p, cx)
+                        .label(self.t(K::GuideReplay))
+                        .off(self.busy)
+                        .on_click(cx.listener(|v, _, window, cx| v.open_onboarding(window, cx))),
+                ),
+            )
+            .child(div().flex().flex_wrap().gap(u(sp::LG)).children(steps))
+    }
+
+    fn guide_trouble(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
+        let row = |title: K, body: K, last: bool| setting_row(self.t(title), Some(self.t(body)), last, p).min_h(u(72.));
+        let folder = btn("guide-folder", Kind::Default, p, cx)
+            .label(self.t(K::ChooseFolder))
+            .off(self.busy)
+            .on_click(cx.listener(|v, _, window, cx| v.change_dir(v.emu, window, cx)));
+        let catalog = btn("guide-catalog", Kind::Default, p, cx)
+            .label(self.t(K::RefreshCatalog))
+            .off(self.busy || self.emu_dir.is_none())
+            .on_click(cx.listener(|v, _, window, cx| v.load_catalog(true, window, cx)));
+        section(self.t(K::GuideTrouble)).child(
+            panel(p)
+                .flex()
+                .flex_col()
+                .child(row(K::T1t, K::T1b, false))
+                .child(row(K::T2t, K::T2b, false).child(folder))
+                .child(row(K::T3t, K::T3b, false))
+                .child(row(K::T4t, K::T4b, true).child(catalog)),
+        )
+    }
+}
+
+fn section(title: String) -> Div {
+    div().flex().flex_col().flex_none().gap(u(sp::LG)).child(section_title(title))
 }
