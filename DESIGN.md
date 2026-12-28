@@ -174,6 +174,7 @@ Only functional wait indicators animate: indeterminate `progress_track` (`None`,
 - Portuguese and English strings live in `src/i18n.rs` (`dict!` block); never hardcode user-facing text.
 - Short sentences, imperative or noun phrases. Prefer the emulator's own menu names (`Configurar jogo → Add-Ons`, `Manage Mods`). Backend errors remain Portuguese; every user-visible error prefix must have a pair in `ERR_EN`.
 - Keep `{emu}`, `{n}`, `{path}`, `{total}` placeholders identical between the two languages (tested by `i18n::tests::placeholders_match_between_languages`).
+- Layout geometry must not change between languages: size buttons for the longer label and reserve the height of the longer translation for text.
 
 ## Adding things
 

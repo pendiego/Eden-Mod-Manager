@@ -53,7 +53,7 @@ Get the latest build from the [Releases page](https://github.com/pendiego/Eden-M
 
 ## Quick start
 
-1. **Get set up once.** On first launch, the onboarding wizard asks for the interface language and looks for Eden, yuzu and Ryujinx data folders, showing how many games each one has. Pick your emulator, or change the folder if it is wrong. Replay the wizard later from the **Guide** page.
+1. **Get set up once.** The app is in Portuguese and English: it starts in Portuguese on a Portuguese system and in English otherwise, you can switch in the first-run wizard or in Settings, and pages keep the same layout in both. On first launch, the wizard looks for Eden, yuzu and Ryujinx data folders, showing how many games each one has. Pick your emulator, or change the folder if it is wrong. Replay the wizard later from the **Guide** page.
 2. **Pick a game.** Choose one from the list on the left, or from the cards on Home (the logo). The selector above the list switches emulator or data folder.
 3. **Install a mod.** Choose the Repository or GameBanana tab and click **Install** on a mod. Pick a variant if the app offers one. Use **Install from file** on the Installed tab for your own `.zip`, `.7z` or `.rar` archive.
 4. **Enable it in the emulator.** Enable the mod under *Configure game → Add-Ons*. Installed mods can be toggled from the app while the emulator is closed.
