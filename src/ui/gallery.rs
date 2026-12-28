@@ -4,17 +4,18 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Theme};
 use gpui_kit::{
-    AppContext as _, Context, Div, Entity, FontWeight, Hsla, IntoElement, ParentElement as _, Render, Styled as _,
+    App, AppContext as _, Context, Div, Entity, FontWeight, Hsla, IntoElement, ParentElement as _, Render, Styled as _,
     Subscription, Window, div, img,
 };
 
 use super::theme::{self, Pal, dim, font, radius, sp, u};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, check, count, empty_state, flag, icon, logo, notice, panel,
-    panel_slice, progress_track, radio, search_box, seg, seg_btn, small, spinner, stat, step_number, tag, text_box,
+    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, btn_lg, callout, check, chip, count, empty_state, flag, icon, logo,
+    nav_item, notice, panel, panel_slice, progress_track, radio, search_box, seg, seg_btn, setting_row, small, spinner,
+    stat, step_number, switch, tab, tag, text_box,
 };
 
-const ICONS: [Ico; 18] = [
+const ICONS: [Ico; 36] = [
     Ico::Mods,
     Ico::Nsz,
     Ico::Search,
@@ -33,6 +34,24 @@ const ICONS: [Ico; 18] = [
     Ico::Update,
     Ico::Trash,
     Ico::Save,
+    Ico::Down,
+    Ico::UpDown,
+    Ico::More,
+    Ico::External,
+    Ico::ArrowUp,
+    Ico::ArrowLeft,
+    Ico::ArrowRight,
+    Ico::Info,
+    Ico::Star,
+    Ico::Gamepad,
+    Ico::Toggle,
+    Ico::Sliders,
+    Ico::Package,
+    Ico::Flag,
+    Ico::Wrench,
+    Ico::Puzzle,
+    Ico::Zip,
+    Ico::Picture,
 ];
 
 pub(crate) struct Gallery {
@@ -82,7 +101,7 @@ impl Gallery {
             ("on_flag", p.on_flag),
             ("scrim", p.scrim),
         ];
-        div().flex().flex_wrap().gap(u(sp::SM)).children(tokens.into_iter().map(|(name, c)| {
+        div().flex().flex_wrap().gap(u(sp::MD)).children(tokens.into_iter().map(|(name, c)| {
             div()
                 .flex()
                 .items_center()
@@ -109,12 +128,13 @@ impl Gallery {
             ("font::BASE", font::BASE),
             ("font::LG", font::LG),
             ("font::XL", font::XL),
+            ("font::XXL", font::XXL),
         ];
         let weights = [("Normal", FontWeight::NORMAL), ("Medium", FontWeight::MEDIUM), ("Semibold", FontWeight::SEMIBOLD)];
         div()
             .flex()
             .flex_col()
-            .gap(u(sp::SM))
+            .gap(u(sp::MD))
             .children(sizes.into_iter().map(|(name, size)| {
                 div()
                     .flex()
@@ -137,14 +157,14 @@ impl Gallery {
         let steps = [
             ("sp::XXS", sp::XXS),
             ("sp::XS", sp::XS),
-            ("sp::SM", sp::SM),
             ("sp::MD", sp::MD),
             ("sp::LG", sp::LG),
             ("sp::XL", sp::XL),
             ("sp::XXL", sp::XXL),
+            ("sp::X3", sp::X3),
             ("sp::PAGE", sp::PAGE),
         ];
-        div().flex().flex_col().gap(u(sp::SM)).children(steps.into_iter().map(|(name, v)| {
+        div().flex().flex_col().gap(u(sp::MD)).children(steps.into_iter().map(|(name, v)| {
             div()
                 .flex()
                 .items_center()
@@ -157,18 +177,27 @@ impl Gallery {
 
     fn dimensions(&self, p: &Pal) -> Div {
         let dims = [
-            ("dim::CONTROL", dim::CONTROL),
             ("dim::SEGMENT", dim::SEGMENT),
+            ("dim::CONTROL", dim::CONTROL),
+            ("dim::CONTROL_LG", dim::CONTROL_LG),
             ("dim::ICON_BTN", dim::ICON_BTN),
-            ("dim::RAIL_BTN", dim::RAIL_BTN),
             ("dim::ICON_SM", dim::ICON_SM),
+            ("dim::ICON_MD", dim::ICON_MD),
             ("dim::ICON", dim::ICON),
+            ("dim::ICON_NAV", dim::ICON_NAV),
+            ("dim::ICON_XL", dim::ICON_XL),
             ("dim::ICON_LG", dim::ICON_LG),
             ("dim::AVATAR", dim::AVATAR),
+            ("dim::COVER", dim::COVER),
+            ("dim::LOGO", dim::LOGO),
             ("dim::RAIL", dim::RAIL),
+            ("dim::NAV_W", dim::NAV_W),
+            ("dim::NAV_H", dim::NAV_H),
             ("dim::SIDEBAR", dim::SIDEBAR),
+            ("dim::SWITCH_W", dim::SWITCH_W),
+            ("dim::SWITCH_H", dim::SWITCH_H),
         ];
-        div().flex().flex_col().gap(u(sp::SM)).children(dims.into_iter().map(|(name, v)| {
+        div().flex().flex_col().gap(u(sp::MD)).children(dims.into_iter().map(|(name, v)| {
             div()
                 .flex()
                 .items_center()
@@ -190,7 +219,7 @@ impl Gallery {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(u(sp::SM))
+                    .gap(u(sp::MD))
                     .child(div().size(u(56.)).rounded(u(r)).bg(p.badge).border_1().border_color(p.border))
                     .child(div().text_size(u(font::SM)).text_color(p.muted).child(name))
             }))
@@ -199,7 +228,7 @@ impl Gallery {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(u(sp::SM))
+                    .gap(u(sp::MD))
                     .child(div().size(u(56.)).rounded_full().bg(p.badge).border_1().border_color(p.border))
                     .child(div().text_size(u(font::SM)).text_color(p.muted).child("rounded_full")),
             )
@@ -226,6 +255,12 @@ impl Gallery {
             .child(btn("gallery-default-off", Kind::Default, p, cx).label("Disabled").off(true))
             .child(btn("gallery-primary", Kind::Primary, p, cx).label("Primary"))
             .child(btn("gallery-primary-off", Kind::Primary, p, cx).label("Disabled").off(true))
+            .child(btn("gallery-outline", Kind::Outline, p, cx).lead(Ico::Plus).label("Outline"))
+            .child(btn("gallery-warn", Kind::Warn, p, cx).label("Warn"))
+            .child(btn_lg("gallery-lg-primary", Kind::Primary, p, cx).icon(icon(Ico::Play)).label("Large"))
+            .child(btn_lg("gallery-lg-outline", Kind::Outline, p, cx).icon(icon(Ico::Save)).label("Large outline"))
+            .child(chip("gallery-chip-on", "Chip on", true, p, cx))
+            .child(chip("gallery-chip-off", "Chip off", false, p, cx))
             .child(btn("gallery-ghost", Kind::Ghost, p, cx).label("Ghost"))
             .child(btn("gallery-danger", Kind::Danger, p, cx).icon(icon(Ico::Trash)).label("Danger"))
             .child(btn("gallery-link", Kind::Link, p, cx).label("Link"))
@@ -268,10 +303,55 @@ impl Gallery {
             .child(count("12", p))
             .child(tag("Category", 95., p))
             .child(div().text_color(p.muted).child(stat(Ico::Eye, "1.2k")))
-            .child(avatar(None, "EM".into(), p))
-            .child(step_number(1, p))
+            .child(avatar(None, "EM".into(), dim::AVATAR, p))
+            .child(avatar(None, "EM".into(), dim::COVER, p))
+            .child(step_number(1, true, p))
+            .child(step_number(2, false, p))
             .child(small("Small secondary line", p.muted))
             .child(spinner(16., cx))
+    }
+
+    fn pieces(&self, p: &Pal, cx: &App) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(sp::LG))
+            .w(u(560.))
+            .child(
+                div()
+                    .flex()
+                    .gap(u(sp::X3))
+                    .child(tab("gallery-tab-on", "Installed", "3", true, p))
+                    .child(tab("gallery-tab-off", "Repository", spinner(10., cx), false, p)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(u(sp::XL))
+                    .child(switch("gallery-switch-on", "On", true, p))
+                    .child(switch("gallery-switch-off", "Off", false, p))
+                    .child(switch("gallery-switch-disabled", "Disabled", false, p).opacity(0.4)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .w(u(dim::SIDEBAR))
+                    .child(nav_item("gallery-nav-on", Ico::Sliders, "Selected", true, p))
+                    .child(nav_item("gallery-nav-off", Ico::Info, "Not selected", false, p)),
+            )
+            .child(
+                panel(p)
+                    .child(
+                        setting_row("Setting", Some("Subtitle".into()), false, p)
+                            .child(switch("gallery-setting-switch", "Setting", true, p)),
+                    )
+                    .child(setting_row("Last row", None, true, p)),
+            )
+            .child(
+                callout(Ico::ArrowUp, "2 mods have a newer version", p)
+                    .child(btn("gallery-callout", Kind::Primary, p, cx).label("Update all")),
+            )
     }
 
     fn states(&self, p: &Pal) -> Div {
@@ -368,6 +448,7 @@ impl Render for Gallery {
             .child(section("Buttons", self.buttons(&p, cx)))
             .child(section("Fields", self.fields(&p, cx)))
             .child(section("Marks", self.marks(&p, cx)))
+            .child(section("Pieces", self.pieces(&p, cx)))
             .child(section("States", self.states(&p)));
         div()
             .size_full()

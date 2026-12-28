@@ -1,15 +1,15 @@
 //! Diálogo de Configurações.
 
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
-use super::dialogs::{ModalKind, actions, body, heading, middle_height, scroll};
 use super::theme::{Pal, font, sp, u};
 use super::widgets::{BtnExt as _, Kind, btn, check, seg, seg_btn, small, tip};
-use super::{View, block, model, run};
+use super::{Tab, View, block, model, run};
 use crate::app::{self, AppHandle, EmuDir};
 use crate::i18n::{self, K, Lang};
 use crate::prefs::{self, StorageInfo};
@@ -19,6 +19,8 @@ const RELEASES: &str = "https://github.com/pendiego/Eden-Mod-Manager/releases/la
 
 #[derive(Default)]
 pub(crate) struct SettingsState {
+    /// Seção marcada na coluna lateral.
+    pub(crate) section: usize,
     emu_dirs: Vec<EmuDir>,
     storage: Option<StorageInfo>,
 }
@@ -28,13 +30,14 @@ impl View {
     pub(crate) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.error = None;
         self.notice = None;
-        self.open_modal(ModalKind::Settings, window, cx);
+        self.tab = Tab::Settings;
+        cx.notify();
         self.refresh_settings(window, cx);
     }
 
-    /// Relê pastas e tamanhos; sem Configurações aberta não faz nada.
+    /// Relê pastas e tamanhos; fora da página Ajustes não faz nada.
     pub(crate) fn refresh_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.modal_open(ModalKind::Settings) {
+        if self.tab != Tab::Settings {
             return;
         }
         let app = self.app.clone();
@@ -79,7 +82,7 @@ impl View {
         .detach();
     }
 
-    pub(crate) fn render_settings(&self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_settings(&self, p: &Pal, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let title = self.t(K::Settings);
         let muted = |s: String| small(s, p.muted);
         let size = |n: u64| model::fmt_size(n, self.lang);
@@ -228,18 +231,22 @@ impl View {
                 .child(controls)
         });
 
-        body(&title, p)
-            .child(heading(title))
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .px(u(sp::PAGE))
+            .pt(u(sp::X3))
+            .child(div().flex_none().text_size(u(font::XL)).font_weight(FontWeight::SEMIBOLD).child(title))
             .child(
-                scroll("settings-body", middle_height(0.86, window, cx))
-                    .mt(u(sp::MD))
-                    .child(div().flex().flex_col().children(rows)),
-            )
-            .child(
-                actions()
-                    .mt(u(sp::XL))
-                    .child(div().flex_1().min_w_0().children(self.modal_status(p)))
-                    .child(self.close_btn("set-close", Kind::Primary, K::SetClose, ModalKind::Settings, p, cx)),
+                div().flex_1().min_h_0().child(
+                    div()
+                        .size_full()
+                        .overflow_y_scrollbar()
+                        .id("settings-body")
+                        .child(div().flex().flex_col().pb(u(sp::PAGE)).children(rows)),
+                ),
             )
             .into_any_element()
     }

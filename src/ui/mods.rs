@@ -6,16 +6,18 @@
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use futures::StreamExt as _;
 use gpui_kit::accesskit::Role;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, AsyncWindowContext, Context, Div, ElementId, Entity, FontWeight, Image,
+    Anchor, AnyElement, AppContext as _, AsyncWindowContext, Context, Div, ElementId, Entity, FontWeight, Image,
     InteractiveElement as _, IntoElement, ListAlignment, ListState, ObjectFit, ParentElement as _, SharedString,
     Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _, StyledText, Subscription,
     UniformListScrollHandle, WeakEntity, Window, div, img, list, px, uniform_list,
@@ -24,12 +26,12 @@ use gpui_kit::{
 use super::dialogs::ModalKind;
 use super::gb::GbStatus;
 use super::model::{self, RepoFilter, Sort};
-use super::theme::{Pal, dim, font, radius, sp, u};
+use super::theme::{Pal, dim, font, radius, sp, u, zoom};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, count, empty_state, icon, notice, panel_slice, search_box,
-    seg, seg_btn, small, spinner, tip,
+    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, count, icon, notice, panel_slice, search_box, seg, seg_btn,
+    small, spinner, tip,
 };
-use super::{Progress, Tab, View, back, block, confirm, file_dialog, images, run};
+use super::{MenuItem, Pick, Progress, Tab, View, back, block, confirm, file_dialog, images, menu_items, run};
 use crate::addons::Conflict;
 use crate::app;
 use crate::catalog::{ModEntry, ModKind, Source};
@@ -91,6 +93,8 @@ pub(crate) struct ModsState {
     pub(crate) games: Vec<Game>,
     /// TID do jogo aberto.
     pub(crate) selected: Option<String>,
+    /// Mods instalados por TID, para a biblioteca.
+    pub(crate) counts: HashMap<String, usize>,
     pub(crate) pane: Pane,
     pub(crate) installed: Vec<InstalledView>,
     pub(crate) conflicts: Vec<Conflict>,
@@ -117,7 +121,7 @@ pub(crate) struct ModsState {
     available: Vec<usize>,
     possible: Vec<usize>,
     hits: Vec<usize>,
-    updates: Vec<ModUpdate>,
+    pub(super) updates: Vec<ModUpdate>,
     updates_seq: u64,
     rows: Vec<Row>,
     /// As linhas precisam ser refeitas no próximo desenho.
@@ -151,6 +155,7 @@ impl ModsState {
         Self {
             games: Vec::new(),
             selected: None,
+            counts: HashMap::new(),
             pane: Pane::default(),
             installed: Vec::new(),
             conflicts: Vec::new(),
@@ -291,11 +296,15 @@ async fn reload(this: &WeakEntity<View>, cx: &mut AsyncWindowContext) -> Option<
             v.mods.fw = None;
             v.mods.updates.clear();
             v.mods.updates_seq += 1;
+            v.mods.counts.clear();
             v.profiles.list.clear();
             if v.emu_dir.is_none() {
                 v.mods.games.clear();
             }
             v.nsz_reset(cx);
+            if v.tab == Tab::Nsz {
+                if v.emu_dir.is_some() { v.load_roms(cx) } else { v.tab = Tab::Mods }
+            }
             v.games_changed(cx);
             v.mods_changed(cx);
             (v.emu_dir.is_some(), v.catalog.is_some(), v.loading_catalog)
@@ -659,7 +668,7 @@ impl View {
     }
 
     /// Refaz as seções do repositório depois que jogo, catálogo, instalados ou filtros mudam.
-    fn mods_changed(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn mods_changed(&mut self, cx: &mut Context<Self>) {
         let (mut available, mut possible, mut hits) = (vec![], vec![], vec![]);
         if let (Some(catalog), Some(game)) = (self.catalog.as_deref(), self.selected_game()) {
             let f = RepoFilter {
@@ -834,7 +843,6 @@ impl View {
         let app = self.app.clone();
         cx.spawn_in(window, async move |this, cx| {
             run(&this, cx, block(move || app::set_emulator(app, kind))).await?;
-            this.update(cx, |v, _| v.tab = Tab::Mods).ok()?;
             reload(&this, cx).await
         })
         .detach();
@@ -1077,8 +1085,10 @@ impl View {
     pub(crate) fn render_mods(&mut self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.sync_rows(window);
         let pane = div().flex().flex_col().flex_1().min_w_0().min_h_0();
-        let pane = if self.selected_game().is_none() {
-            pane.child(empty_state(Ico::Mods, self.t(K::SelectGame), p).size_full())
+        let pane = if self.emu_dir.is_none() {
+            pane.child(self.render_no_emu(p, cx))
+        } else if self.selected_game().is_none() {
+            pane.child(self.render_home(p, cx))
         } else {
             let pal = *p;
             let rows = list(
@@ -1094,7 +1104,12 @@ impl View {
                     .vertical_scrollbar(&self.mods.list),
             )
         };
-        div().flex().flex_1().min_h_0().child(self.render_games(p, cx)).child(pane).into_any_element()
+        div().flex().flex_1().min_h_0().child(self.render_library(p, cx)).child(pane).into_any_element()
+    }
+
+    /// Passos para instalar Skyline e ARCropolis.
+    pub(crate) fn render_fw_steps(&mut self, _p: &Pal, _cx: &mut Context<Self>) -> Div {
+        div()
     }
 
     fn render_game(&self, ix: usize, p: &Pal, cx: &Context<Self>) -> AnyElement {
@@ -1103,8 +1118,13 @@ impl View {
         let name: SharedString = g.name.as_ref().unwrap_or(&g.tid).clone().into();
         let (hover, focus, tid) = (if on { p.sel } else { p.ghost }, p.focus, g.tid.clone());
         let updates = self.mods.updates.iter().filter(|u| u.tid == g.tid).count();
+        let mods = self.count_text(self.mods.counts.get(&g.tid).copied().unwrap_or(0), Some(K::Mods0), K::Mods1, K::ModsN);
+        let sub = match &g.version {
+            Some(v) => format!("v{v} · {mods}"),
+            None => mods,
+        };
         div()
-            .pb(px(1.))
+            .pb(u(sp::XS))
             .child(
                 div()
                     .id(("game", ix))
@@ -1115,65 +1135,74 @@ impl View {
                     .w_full()
                     .flex()
                     .items_center()
-                    .gap(u(sp::MD))
-                    .h(u(50.))
+                    .gap(u(sp::LG))
+                    .h(u(56.))
                     .px(u(sp::MD))
                     .rounded(u(radius::MD))
                     .border_1()
                     .border_color(super::theme::clear())
                     .cursor_pointer()
-                    .text_color(if on { p.fg } else { p.muted })
                     .when(on, |d| d.bg(p.sel))
-                    .hover(|s| s.bg(hover).text_color(p.fg))
+                    .hover(|s| s.bg(hover))
                     .focus_visible(|s| s.border_color(focus))
+                    .tooltip(tip(g.tid.clone()))
                     .on_click(cx.listener(move |v, _, window, cx| v.select_game(tid.clone(), window, cx)))
                     .child(avatar(
                         self.mods.covers.get(&g.tid.to_lowercase()).cloned(),
                         model::initials(g.name.as_deref().unwrap_or(&g.tid)),
+                        dim::AVATAR,
                         p,
                     ))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(name_line("name", name))
+                            .flex()
+                            .flex_col()
+                            .gap(u(sp::XS))
                             .child(
                                 div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(u(sp::SM))
-                                    .text_size(u(font::SM))
-                                    .text_color(p.muted)
-                                    .child(
-                                        div()
-                                            .id("tid")
-                                            .truncate()
-                                            .child(g.tid.clone())
-                                            .tooltip(tip(self.t(K::TidTitle))),
-                                    )
-                                    .when(g.is_compressed, |d| {
-                                        d.child(
-                                            badge("NSZ", Tone::Warn, p)
-                                                .id("nsz")
-                                                .tooltip(tip(self.t(K::NszCompressedTitle))),
-                                        )
-                                    })
-                                    .children(g.version.clone().map(|v| badge(v, Tone::Plain, p)))
-                                    .when(updates > 0, |d| {
-                                        let n = updates.to_string();
-                                        let hint = self.tv(K::UpdateCount, &[("n", &n)]);
-                                        d.child(badge(n, Tone::Warn, p).id("updates").tooltip(tip(hint)))
-                                    }),
-                            ),
-                    ),
+                                    .truncate()
+                                    .text_size(u(font::MD))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(if on { p.fg } else { p.fg_soft })
+                                    .child(name),
+                            )
+                            .child(div().truncate().text_size(u(font::XS)).text_color(p.muted).child(sub)),
+                    )
+                    .when(g.is_compressed, |d| {
+                        d.child(badge("NSZ", Tone::Warn, p).id("nsz").tooltip(tip(self.t(K::NszCompressedTitle))))
+                    })
+                    .when(updates > 0, |d| {
+                        let n = updates.to_string();
+                        let hint = self.tv(K::UpdateCount, &[("n", &n)]);
+                        d.child(
+                            div()
+                                .id("updates")
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .min_w(u(18.))
+                                .h(u(18.))
+                                .rounded_full()
+                                .bg(p.warn_bg)
+                                .text_color(p.warn_fg)
+                                .text_size(u(font::XS))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(n)
+                                .tooltip(tip(hint)),
+                        )
+                    }),
             )
             .into_any_element()
     }
 
-    fn render_games(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
+    /// Seletor de emulador, busca e jogos.
+    fn render_library(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
         let (n, pal) = (self.mods.shown_games.len(), *p);
         let games: AnyElement = if n == 0 {
-            div().p(u(sp::LG)).text_color(p.muted).child(self.t(K::NoGames)).into_any_element()
+            div().p(u(sp::MD)).text_color(p.muted).child(self.t(K::NoGames)).into_any_element()
         } else {
             div()
                 .relative()
@@ -1188,9 +1217,7 @@ impl View {
                         }),
                     )
                     .track_scroll(&self.mods.games_scroll)
-                    .size_full()
-                    .px(u(sp::MD))
-                    .pb(u(sp::LG)),
+                    .size_full(),
                 )
                 .vertical_scrollbar(&self.mods.games_scroll)
                 .into_any_element()
@@ -1201,23 +1228,83 @@ impl View {
             .flex_none()
             .w(u(dim::SIDEBAR))
             .min_h_0()
+            .gap(u(sp::LG))
+            .p(u(sp::LG))
             .border_r_1()
             .border_color(p.border)
+            .child(self.render_emu_picker(p, cx))
+            .child(search_box(&self.mods.game_search, self.t(K::FilterGames), p))
+            .child(games)
+    }
+
+    fn render_emu_picker(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
+        let name = self.emu_name();
+        let sub = match &self.emu_dir {
+            None => self.t(K::NotFound),
+            Some(_) => {
+                let games = self.count_text(self.mods.games.len(), None, K::Games1, K::GamesN);
+                match &self.catalog {
+                    Some(c) => {
+                        let date = model::date(c.fetched_at as i64, self.lang);
+                        self.tv(K::PickerSub, &[("games", &games), ("date", &date)])
+                    }
+                    None => games,
+                }
+            }
+        };
+        let hint = self.emu_dir.clone().unwrap_or_else(|| self.t(K::NotFound));
+        let emus: Vec<MenuItem> = [Emu::Eden, Emu::Yuzu, Emu::Ryujinx]
+            .into_iter()
+            .map(|k| {
+                let pick: Pick = Rc::new(move |v, window, cx| {
+                    if v.emu != k {
+                        v.switch_emu(k, window, cx);
+                    }
+                });
+                (i18n::emu_name(k).to_string(), self.emu == k, pick)
+            })
+            .collect();
+        let change: [MenuItem; 1] =
+            [(self.t(K::Change), false, Rc::new(|v: &mut View, window: &mut Window, cx: &mut Context<View>| {
+                v.change_dir(v.emu, window, cx)
+            }))];
+        let view = cx.weak_entity();
+        btn("emu-picker", Kind::Outline, p, cx)
+            .w_full()
+            .h(u(48.))
+            .bg(p.input)
+            .tooltip(hint)
+            .accessibility_label(format!("{}: {name}", self.t(K::Emulator)))
+            .off(self.busy)
             .child(
                 div()
                     .flex()
-                    .flex_none()
                     .items_center()
-                    .gap(u(sp::MD))
-                    .px(u(sp::XL))
-                    .pt(u(sp::LG))
-                    .pb(u(sp::MD))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t(K::Games))
-                    .child(count(n.to_string(), p)),
+                    // o conteúdo do botão não estica: largura da coluna menos margens
+                    .w(u(dim::SIDEBAR - 4. * sp::LG - 2.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(div().text_size(u(font::BASE)).font_weight(FontWeight::MEDIUM).child(name))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(u(font::XS))
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(p.muted)
+                                    .child(sub),
+                            ),
+                    )
+                    .child(icon(Ico::UpDown).size(u(dim::ICON_MD)).text_color(p.muted)),
             )
-            .child(search_box(&self.mods.game_search, self.t(K::FilterGames), p).mx(u(sp::LG)).mb(u(sp::MD)))
-            .child(games)
+            .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, cx| {
+                let menu = menu_items(menu.min_w(px((dim::SIDEBAR - 2. * sp::LG) * zoom(cx))), &emus, &view);
+                menu_items(menu.separator(), &change, &view)
+            })
+            .into_any_element()
     }
 
     /// Botão de filtro que liga e desliga, com um visto quando ligado.
@@ -1602,11 +1689,11 @@ impl View {
                     div()
                         .flex()
                         .items_center()
-                        .gap(u(sp::SM))
+                        .gap(u(sp::MD))
                         .children(tag.map(|s| {
                             small(s, p.muted)
                                 .flex_none()
-                                .px(u(sp::SM))
+                                .px(u(sp::MD))
                                 .rounded(u(radius::SM))
                                 .border_1()
                                 .border_color(p.border)
@@ -1633,7 +1720,7 @@ impl View {
                     .when(last, |d| d.rounded_b(u(radius::LG - 1.)))
                     .children(subs.iter().enumerate().map(|(n, r)| {
                         row_box(n + 1 == subs.len(), p)
-                            .py(u(sp::SM))
+                            .py(u(sp::MD))
                             .pl(u(sp::PAGE))
                             .text_size(u(font::MD))
                             .child(name_line(("root", n), r.name.clone()).flex_1().min_w_0())
@@ -1700,8 +1787,8 @@ mod tests {
         assert_eq!(card_cols(1440., 1.), 4);
         assert_eq!(card_cols(900., 1.), 2);
         assert_eq!(card_cols(400., 1.), 1);
-        assert_eq!(card_cols(1494., 1.), 5);
-        assert_eq!(card_cols(1493., 1.), 4);
+        assert_eq!(card_cols(1514., 1.), 5);
+        assert_eq!(card_cols(1513., 1.), 4);
         assert_eq!(card_cols(1440., 2.), 1);
     }
 }

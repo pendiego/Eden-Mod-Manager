@@ -207,7 +207,7 @@ impl View {
             .h(u(52.))
             .border_b_1()
             .border_color(p.border)
-            .child(div().flex().items_center().gap(u(sp::SM)).children(bars))
+            .child(div().flex().items_center().gap(u(sp::MD)).children(bars))
             .child(
                 btn("ob-skip", Kind::Ghost, p, cx)
                     .label(self.t(K::ObSkip))
@@ -302,7 +302,7 @@ impl View {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(self.t(K::ObWelcomeTitle)),
             )
-            .child(div().mt(u(sp::SM)).text_color(p.muted).child(self.t(K::ObWelcomeText)))
+            .child(div().mt(u(sp::MD)).text_color(p.muted).child(self.t(K::ObWelcomeText)))
             .child(
                 div()
                     .mt(u(sp::XL))
@@ -318,7 +318,7 @@ impl View {
             .flex()
             .flex_col()
             .child(div().text_size(u(font::XL)).font_weight(FontWeight::SEMIBOLD).child(title.clone()))
-            .child(div().mt(u(sp::SM)).text_color(p.muted).child(self.t(K::ObEmuText)));
+            .child(div().mt(u(sp::MD)).text_color(p.muted).child(self.t(K::ObEmuText)));
         if ob.emus.is_empty() {
             col = col.child(
                 div()
@@ -340,7 +340,7 @@ impl View {
                     .mt(u(sp::XL))
                     .flex()
                     .flex_col()
-                    .gap(u(sp::SM))
+                    .gap(u(sp::MD))
                     .children(rows),
             );
             if let Some(f) = ob.pick.and_then(|k| ob.emus.iter().find(|e| e.kind == k)) {
@@ -419,7 +419,7 @@ impl View {
                         div()
                             .flex()
                             .items_center()
-                            .gap(u(sp::SM))
+                            .gap(u(sp::MD))
                             .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
                             .child(count),
                     )
@@ -450,7 +450,7 @@ impl View {
                 .flex()
                 .items_start()
                 .gap(u(sp::LG))
-                .child(step_number(n, p))
+                .child(step_number(n, false, p))
                 .child(
                     div()
                         .flex_1()

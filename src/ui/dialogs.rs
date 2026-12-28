@@ -1,22 +1,21 @@
-//! Menu do logotipo e diálogos. As seções de Configurações ficam em `settings.rs`.
+//! Diálogos e gavetas laterais.
 
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, dialog::DialogId};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Anchor, AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, FontWeight, InteractiveElement as _,
+    AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, FontWeight, InteractiveElement as _,
     IntoElement, ObjectFit, ParentElement as _, Pixels, Render, Role, SharedString, Stateful, StatefulInteractiveElement as _,
     Styled as _, StyledImage as _, Subscription, Window, div, img, px, relative,
 };
 
 use super::theme::{Pal, dim, font, radius, sp, u, zoom};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, btn, check, icon, logo, notice, radio, small, spinner, stat, tag, tip,
+    BtnExt as _, Ico, Kind, Tone, btn, check, icon, notice, radio, small, spinner, stat, tag, tip,
 };
 use super::{Progress, View, back, model, run};
 use crate::emu::Kind as Emu;
@@ -33,7 +32,6 @@ pub(crate) enum ModalKind {
     GbMod,
     Dependencies,
     Update,
-    Settings,
     Saves,
     Profiles,
 }
@@ -43,7 +41,7 @@ impl ModalKind {
         match self {
             ModalKind::Remove => 440.,
             ModalKind::GbMod => 640.,
-            ModalKind::Dependencies | ModalKind::Settings => 680.,
+            ModalKind::Dependencies => 680.,
             ModalKind::Choose | ModalKind::Save | ModalKind::Update | ModalKind::Saves | ModalKind::Profiles => 520.,
         }
     }
@@ -75,8 +73,21 @@ impl Render for Modal {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum DrawerKind {
+    Saves,
+    GbMod,
+}
+
+pub(crate) struct Drawer {
+    pub(crate) kind: DrawerKind,
+    pub(crate) focus: FocusHandle,
+    pub(crate) back_to: Option<FocusHandle>,
+}
+
 #[derive(Default)]
 pub(crate) struct DialogState {
+    pub(crate) drawer: Option<Drawer>,
     /// Diálogos abertos, do mais antigo ao mais novo.
     open: Vec<(ModalKind, DialogId)>,
     // Os dados abaixo ficam depois de fechar: o diálogo ainda é desenhado durante a animação de saída.
@@ -284,54 +295,31 @@ impl View {
         .detach();
     }
 
-    // ------------------------------------------------------------ menu
+    // ------------------------------------------------------------ gavetas
 
-    /// Botão do logotipo no trilho, com Configurações, Guia e Procurar atualizações.
-    pub(crate) fn render_logo_menu(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
-        type Run = fn(&mut View, &mut Window, &mut Context<View>);
-        let label = self.t(K::Menu);
-        let items: [(Ico, SharedString, bool, Run); 3] = [
-            (Ico::Settings, self.t(K::Settings).into(), false, |v, w, cx| v.open_settings(w, cx)),
-            (Ico::Help, self.t(K::GuideOpen).into(), self.busy, |v, w, cx| v.open_onboarding(w, cx)),
-            (Ico::Update, self.t(K::UpdCheck).into(), self.busy, |v, w, cx| v.check_update(w, cx)),
-        ];
-        let view = cx.weak_entity();
-        btn("logo", Kind::Icon, p, cx)
-            .size(u(dim::RAIL_BTN))
-            .rounded(px(radius::MD * self.zoom))
-            .tooltip(label.clone())
-            .accessibility_label(label)
-            // o logotipo é branco: no tema claro precisa de um fundo escuro
-            .child(if p.dark {
-                div().child(img(logo()).size(u(32.)))
-            } else {
-                div().p(u(sp::XS)).rounded(u(radius::MD)).bg(p.primary).child(img(logo()).size(u(24.)))
-            })
-            // abaixo do logotipo: ao lado ele ficaria centrado e sairia pelo topo da janela
-            .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, cx| {
-                items.iter().fold(menu.min_w(px(210. * zoom(cx))), |menu, (i, label, off, run)| {
-                    let (i, off, run, view, text) = (*i, *off, *run, view.clone(), label.clone());
-                    let item = PopupMenuItem::element(move |_, _| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(u(sp::SM))
-                            .h(u(dim::CONTROL))
-                            .text_size(u(font::MD))
-                            .when(off, |d| d.opacity(0.4))
-                            .child(icon(i).size(u(dim::ICON)))
-                            .child(text.clone())
-                    });
-                    menu.item(item.accessibility_label(label.clone()).disabled(off).on_click(move |_, window, cx| {
-                        let view = view.clone();
-                        // o menu devolve o foco ao fechar: só depois disso o diálogo pode tomá-lo
-                        window.defer(cx, move |window, cx| {
-                            view.update(cx, |v, cx| run(v, window, cx)).ok();
-                        });
-                    }))
-                })
-            })
-            .into_any_element()
+    /// Abre uma gaveta lateral e passa o foco para ela.
+    pub(crate) fn open_drawer(&mut self, kind: DrawerKind, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = cx.focus_handle();
+        // trocar de gaveta mantém para onde o foco volta
+        let back_to = match self.dialogs.drawer.take() {
+            Some(d) => d.back_to,
+            None => window.focused(cx),
+        };
+        focus.focus(window, cx);
+        self.dialogs.drawer = Some(Drawer { kind, focus, back_to });
+        cx.notify();
+    }
+
+    pub(crate) fn close_drawer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(focus) = self.dialogs.drawer.take().and_then(|d| d.back_to) {
+            focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Gaveta aberta, desenhada entre o conteúdo e os avisos.
+    pub(crate) fn render_drawer(&mut self, _p: &Pal, _window: &mut Window, _cx: &mut Context<Self>) -> Option<AnyElement> {
+        None
     }
 
     // ------------------------------------------------------------ corpos
@@ -346,7 +334,6 @@ impl View {
             ModalKind::GbMod => self.render_gb_mod(&p, window, cx),
             ModalKind::Dependencies => self.render_dependencies(&p, window, cx),
             ModalKind::Update => self.render_update(&p, cx),
-            ModalKind::Settings => self.render_settings(&p, window, cx),
             ModalKind::Saves => self.render_saves(&p, window, cx),
             ModalKind::Profiles => self.render_profiles(&p, window, cx),
         }
@@ -403,7 +390,7 @@ impl View {
             .child(
                 scroll("choices", middle_height(0.8, window, cx))
                     .my(u(sp::MD))
-                    .child(div().flex().flex_col().gap(u(sp::SM)).children(rows)),
+                    .child(div().flex().flex_col().gap(u(sp::MD)).children(rows)),
             )
             .child(
                 actions()
@@ -577,7 +564,7 @@ impl View {
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap(u(sp::SM))
+                .gap(u(sp::MD))
                 .text_color(p.muted)
                 .child(crate::i18n::tr_err(self.lang, e))
                 .child(
@@ -613,7 +600,7 @@ impl View {
             .child(
                 div()
                     .relative()
-                    .mt(u(-sp::SM))
+                    .mt(u(-sp::MD))
                     .mx(u(-sp::MD))
                     .mb(u(sp::LG))
                     .h(px(320. * self.zoom).min(window.viewport_size().height * 0.4))
@@ -699,7 +686,7 @@ impl View {
                 )
         };
         let content = div()
-            .child(div().mt(u(sp::SM)).mb(u(sp::LG)).child(self.t(K::DependenciesIntro)))
+            .child(div().mt(u(sp::MD)).mb(u(sp::LG)).child(self.t(K::DependenciesIntro)))
             .children(warning.map(|k| notice(Tone::Warn, self.t(k), p).mb(u(sp::LG))))
             .child(step(1, K::DependenciesStep1, K::DependenciesAuto))
             .child(step(2, K::DependenciesStep3, K::DependenciesVerify))
@@ -799,12 +786,12 @@ pub(super) fn middle_height(share: f32, window: &Window, cx: &App) -> Pixels {
 
 #[cfg(all(test, feature = "driver"))]
 mod window_tests {
-    use super::super::testing;
+    use super::super::{Tab, testing};
     use super::*;
     use crate::i18n::Lang;
     use crate::install::{Prepared, RootInfo};
     use crate::prefs::UiPrefs;
-    use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+    use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{AnyWindowHandle, TestAppContext};
 
     fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<View>) {
@@ -896,29 +883,20 @@ mod window_tests {
     }
 
     #[gpui_kit::test]
-    fn logo_menu_opens_settings_and_escape_closes_them(cx: &mut TestAppContext) {
+    fn rail_opens_pages(cx: &mut TestAppContext) {
         let (window, view) = open(cx);
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            window.click("logo", cx);
+            window.click("nav-settings", cx);
             window.render_frame(cx);
-            let items = window.find_all_by_role(Role::MenuItem);
-            assert_eq!(items.len(), 3);
-            assert!(items.iter().all(|i| i.bounds().top() >= px(0.)), "menu cortado no topo da janela");
-            window.press("down", cx);
-            window.press("enter", cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            assert!(view.read(cx).modal_open(ModalKind::Settings));
-            window.press("enter", cx);
-            assert_eq!(view.read(cx).lang, Lang::En, "Enter logo ao abrir não troca o idioma");
+            assert_eq!(view.read(cx).tab, Tab::Settings);
             window.click("Português", cx);
             assert_eq!(view.read(cx).lang, Lang::Pt);
-            window.press("escape", cx);
-            assert!(!view.read(cx).modal_open(ModalKind::Settings), "o diálogo precisa ficar com o foco");
+            window.click("nav-guide", cx);
+            assert_eq!(view.read(cx).tab, Tab::Guide);
+            window.click("logo", cx);
+            assert_eq!(view.read(cx).tab, Tab::Mods);
+            assert_eq!(view.read(cx).mods.selected, None);
         })
         .unwrap();
     }
@@ -930,7 +908,6 @@ mod window_tests {
         let kinds = [
             (ModalKind::Dependencies, "deps-close"),
             (ModalKind::Update, "upd-later"),
-            (ModalKind::Settings, "set-close"),
             (ModalKind::Saves, "saves-close"),
             (ModalKind::Profiles, "profiles-close"),
         ];

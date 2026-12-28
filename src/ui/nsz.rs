@@ -277,7 +277,7 @@ impl View {
     // ------------------------------------------------------------ arquivos
 
     /// Não limpa `error`: também roda no fim de uma operação, que pode ter falhado.
-    fn load_roms(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn load_roms(&mut self, cx: &mut Context<Self>) {
         let app = self.app.clone();
         self.nsz.loading = cx.spawn(async move |this, cx| {
             let read = block(move || Ok((nsz::nsz_can_verify(app.clone()), nsz::list_roms(app)))).await;
@@ -565,12 +565,12 @@ impl View {
                         })),
                 ),
             )
-            .when(open, |d| d.child(div().mt(u(sp::SM)).text_size(u(font::MD)).text_color(p.muted).child(self.t(intro))))
+            .when(open, |d| d.child(div().mt(u(sp::MD)).text_size(u(font::MD)).text_color(p.muted).child(self.t(intro))))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(u(sp::SM))
+                    .gap(u(sp::MD))
                     .pt(u(sp::MD))
                     .child(
                         check("delete-source", self.t(K::DeleteOriginal), self.nsz.delete_source)
@@ -592,7 +592,7 @@ impl View {
             )
             .when(self.nsz.filtering, |d| {
                 let (shown, total) = (self.nsz.shown.to_string(), self.nsz.total.to_string());
-                d.child(small(self.tv(K::RomCount, &[("shown", &shown), ("total", &total)]), p.muted).mt(u(sp::SM)))
+                d.child(small(self.tv(K::RomCount, &[("shown", &shown), ("total", &total)]), p.muted).mt(u(sp::MD)))
             })
             .children(self.nsz.cur.as_ref().map(|cur| self.render_running(cur, p)))
             .when(!self.nsz.log.is_empty(), |d| {
@@ -644,7 +644,7 @@ impl View {
                     .flex()
                     .items_center()
                     .gap(u(sp::MD))
-                    .mb(u(sp::SM))
+                    .mb(u(sp::MD))
                     .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(verb))
                     .child(div().min_w_0().truncate().child(cur.name.clone()))
                     .child(div().flex_none().text_color(p.muted).child(self.nsz_stage_text(cur)))
@@ -659,7 +659,7 @@ impl View {
         let p = &self.pal();
         let g = &self.nsz.groups[ix];
         let open = self.nsz.is_open(&g.key);
-        let avatar = avatar(self.rom_cover(&g.key).cloned(), model::initials(&g.name), p);
+        let avatar = avatar(self.rom_cover(&g.key).cloned(), model::initials(&g.name), dim::AVATAR, p);
         let head = div()
             .id("head")
             .test_support()
