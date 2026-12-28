@@ -5,6 +5,7 @@ This guide covers setup, mod installation, supported archive layouts and common 
 ## Contents
 
 - [First start](#first-start)
+- [The window](#the-window)
 - [Install a mod](#install-a-mod)
 - [Supported mod packages](#supported-mod-packages)
 - [Manage installed mods](#manage-installed-mods)
@@ -18,16 +19,28 @@ This guide covers setup, mod installation, supported archive layouts and common 
 On the first launch, a short wizard opens in the app window:
 
 1. Choose the interface language (Portuguese or English). You can change it later in Settings.
-2. Pick the emulator you play: Eden, yuzu or Ryujinx. The app looks for each emulator's data folder on this computer and shows how many games it found. If a folder is wrong or missing, click **Change…** and pick the right folder.
+2. Pick the emulator you play: Eden, yuzu or Ryujinx. The app looks for each emulator's data folder on this computer and shows how many games it found. If a folder is wrong or missing, click **Change folder** or **Choose folder…**.
 3. Continue to a short summary of how to install a mod.
 
-Use **Skip** or Escape to close the wizard; you can reopen it from the app menu (the logo at the top left) under **Guide**.
+Use **Skip** or Escape to close the wizard. To reopen it, click **Guide** in the left bar and then **Replay setup**.
 
-When the app opens, select a game from the list, choose a mod source and install a mod, then enable it in the emulator under *Configure game → Add-Ons*. If the app uses the wrong emulator folder, click **Change** at the top of the window and select the correct folder.
+When the app opens, select a game, choose a mod source and install a mod, then enable it in the emulator under *Configure game → Add-Ons*.
 
-The app reads the game list from the selected emulator. The **Play** button starts a game in that emulator.
+## The window
 
-The app can ask you to select the emulator executable or game file if it cannot find one. It finds `.nsp` and `.xci` files by the title ID in the file name. Only base games are listed in the sidebar (standalone updates and DLCs are excluded). If a game is compressed (`.nsz`/`.xcz`), the app shows an **NSZ** badge and a banner suggesting decompression with a direct shortcut to the NSZ tab. Game updates (`.nsp`) in your game folders are automatically detected and registered in the emulator configuration.
+The bar on the left has these items:
+
+- **The logo** opens Home: the game cards and the available updates of all games.
+- **Mods** returns to the Mods screen. Its badge counts the mods that can be updated.
+- **Compress** opens the NSZ tools.
+- **Update** downloads the latest mod catalog. To update the app itself, use **Check now** in Settings.
+- **Guide** and **Settings** open their pages.
+
+Next to it, the emulator selector switches between Eden, yuzu and Ryujinx, and **Change…** in its menu picks another data folder. Below it is the game list, read from the selected emulator.
+
+A game page has **Saves**, **Play** and the **Installed**, **Repository** and **GameBanana** tabs. **Play** starts the game in the emulator.
+
+The app can ask you to select the emulator executable or game file if it cannot find one. It finds `.nsp` and `.xci` files by the title ID in the file name. Only base games are listed (standalone updates and DLCs are excluded). If a game is compressed (`.nsz`/`.xcz`), the app shows an **NSZ** badge and a banner suggesting decompression with a direct shortcut to the NSZ tools. Game updates (`.nsp`) in your game folders are automatically detected and registered in the emulator configuration.
 
 The macOS build is not notarized. Allow it in System Settings on first launch.
 
@@ -35,15 +48,15 @@ The macOS build is not notarized. Allow it in System Settings on first launch.
 
 ### From the repository
 
-Open the Repository tab and select a game. It combines the official database, TheBoy181, the Switch Mods Wiki Archive and the PT-BR translation pack.
+Select a game and open the **Repository** tab. It combines the official database, TheBoy181, the Switch Mods Wiki Archive and the PT-BR translation pack.
 
-Use search, source and game-version filters to find a mod.
+Use the search box, the source filters and the **Only compatible** switch to find a mod.
 
 Click **Install**. Choose the variants you want when the installer asks. Then enable the mod under *Configure game → Add-Ons* in the emulator.
 
 ### From GameBanana
 
-Open the GameBanana tab for a selected game. Use the search bar, category chips (courses, skins, modpacks, etc.), sort options (Most liked, Newest, Most viewed, Name), the Featured filter and the NSFW filter (enabled by default; requires confirmation to show adult content) to browse mods. Select a mod to read its details, then click **Install**.
+Open the **GameBanana** tab of a game. Use the search box, the type menu (courses, skins, modpacks, etc.), the sort menu (Most liked, Newest, Most viewed, Most downloaded, Name), the Curated/All menu, **Featured** and **Filter NSFW** (on by default; requires confirmation to show adult content) to browse mods. Select a mod to open its details in a side panel, then click **Install**.
 
 GameBanana mods are uploaded by users. The app does not review these files. Install files only from authors you trust.
 
@@ -51,7 +64,7 @@ The app skips GameBanana uploads whose names end in `_tkcl.zip`. It selects the 
 
 ### From a local archive
 
-Open the Installed panel and click **+**. Select a `.zip`, `.7z` or `.rar` file. The app extracts the archive and looks for a supported mod layout.
+Open the **Installed** tab and click **Install from file**. Select a `.zip`, `.7z` or `.rar` file. The app extracts the archive and looks for a supported mod layout.
 
 The archive extension alone does not show whether the contents are supported. See [Supported mod packages](#supported-mod-packages).
 
@@ -79,32 +92,32 @@ Some games need loaders or other tools that the app does not provide. Check the 
 
 ## Manage installed mods
 
-- Use the Installed panel to update or remove a mod.
-- Select a mod variant when the installer asks which files to install.
-- Use the enable or disable control to change a mod without removing it.
+- Turn a mod on or off with its switch. The files stay in place.
+- Click **Update** to replace the files of a mod with a newer version.
+- Open the **…** menu of a mod to remove it.
 - Review conflict notices when two mods contain the same game files.
 
 Close the emulator before you enable or disable a mod: the app refuses while the emulator is open, because the emulator would overwrite the change when it closes. Also close it before you update or remove mods. Some emulators do not reload mod files while a game is running.
 
 ### Update mods
 
-The app checks the source of each installed mod when it loads your games. A mod with a newer file shows **Newer file available**, and the game list shows how many mods of each game can be updated.
+The app checks the source of each installed mod when it loads your games. A mod with a newer file shows an **Update** button. Home lists the updates of all games, and the game list shows how many mods of each game can be updated.
 
 - Click **Update** to replace the files of one mod. The mod keeps its folder and stays enabled or disabled.
-- Click **Update all** in the Installed panel to update every marked mod of the game. This button appears when two or more mods have a newer file.
+- Click **Update all** on the game page or on Home to update every marked mod.
 - If the new package has different variants, the app asks which one replaces the installed mod. **Update all** skips these mods and tells you how many are left.
 
 Mods from local archives have no source to check. Mods from the repositories that were installed before this feature existed are not marked until you install them again. GameBanana mods are compared by upload date.
 
 ### Mod profiles
 
-A profile stores which mods of a game are on. Click **Profiles…** in the Installed panel, type a name and click **Save active mods**. Click a profile to turn its mods on and all other mods of the game off. An existing name replaces that profile.
+A profile stores which mods of a game are on. On the **Installed** tab, open the **Profile** menu and choose **Manage profiles…**, type a name and click **Save active mods**. Pick a profile to turn its mods on and all other mods of the game off. An existing name replaces that profile.
 
 Close the emulator before you switch profiles.
 
 ## Back up and restore saves
 
-Select a game and click **Saves**.
+Select a game and click **Saves**. A side panel opens.
 
 - **Back up now** copies the current save of the game.
 - **Restore** puts a backup back in place. The current save becomes a new backup first, so you can undo it.
@@ -112,15 +125,13 @@ Select a game and click **Saves**.
 
 Close the emulator first. If another program is using the save folder, the app leaves the save as it was and asks you to close that program.
 
-The app never deletes backups on its own. When a game has more than 10, the dialog offers to delete the oldest ones and asks for confirmation.
+The app never deletes backups on its own. When a game has more than 10, the panel offers to delete the oldest ones and asks for confirmation.
 
 ## Smash Ultimate dependencies
 
-Some Smash Ultimate mods need Skyline and ARCropolis. The app shows a notice on the Repository and GameBanana tabs when you select Smash Ultimate.
+Some Smash Ultimate mods need Skyline and ARCropolis. When something is missing, the **Installed** tab of Smash Ultimate shows what is missing and three steps. The app downloads the latest Skyline and ARCropolis releases. It does not replace files that are already present.
 
-Open **External dependencies** to review the detected state and install missing files. The app downloads the latest Skyline and ARCropolis releases. It does not replace files that are already present.
-
-Use **Install Skyline + ARCropolis** to install missing files.
+Click **Install Skyline + ARCropolis** to install the missing files. The **Guide** page shows the same steps.
 
 The app checks for these files under the emulated SD root:
 
@@ -143,9 +154,7 @@ For other games, the app can install Skyline when a mod includes `romfs/skyline/
 
 ## Settings and data folders
 
-Click the app icon at the top left to open Settings, the in-app Guide or the update command. The interface supports English and Portuguese.
-
-Settings include emulator folders, cache, NSZ tools and update preferences. The app checks for updates on launch by default. You can disable this check in Settings.
+Click **Settings** in the left bar. The page has four sections: General (language, adult content, update checks; window transparency on Windows 11), Emulator folders, Catalog and tools (catalog, cache and the NSZ tool) and About. The interface supports English and Portuguese. The app checks for updates on launch by default.
 
 When you upgrade from an older version, the interface preferences (language, window transparency, automatic update check, GameBanana filters and the first-run guide state) reset to their defaults once, because they are now stored in the app's configuration file instead of the old interface storage. Emulator folders, installed mods and the cache are kept.
 
@@ -182,4 +191,4 @@ The app supports known mod layouts, not every archive. Open the mod page and loo
 
 ### A Smash mod needs Skyline or ARCropolis
 
-Open **External dependencies** from the Smash notice. Install the missing files, then check the mod in ARCropolis's in-game Mod Manager.
+Open the **Installed** tab of Smash Ultimate and install the missing files. Then check the mod in ARCropolis's in-game Mod Manager.

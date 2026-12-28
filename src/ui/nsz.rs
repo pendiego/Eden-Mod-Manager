@@ -10,16 +10,16 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, FontWeight, Image, InteractiveElement as _, IntoElement,
+    AnyElement, App, AppContext as _, Context, Entity, FontWeight, Hsla, Image, InteractiveElement as _, IntoElement,
     ListAlignment, ListState, ParentElement as _, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, TestSupportExt as _, Window, div,
-    list, percentage, px,
+    list, percentage, px, relative,
 };
 
 use super::theme::{Pal, clear, dim, font, radius, sp, u};
 use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, check, count, empty_state, icon, panel, progress_track,
-    search_box, small, spinner, tip,
+    BtnExt as _, Ico, Kind, Tone, avatar, badge, btn, count, icon, panel, progress_track, search_box, seg, seg_btn,
+    small, spinner, switch, tip,
 };
 use super::{Tab, View, back, block, file_dialog, model};
 use crate::emu::{Kind as Emu, RomFile};
@@ -139,7 +139,7 @@ impl NszState {
             total: 0,
             filtering: false,
             toggled: HashSet::new(),
-            list: ListState::new(0, ListAlignment::Top, px(400.)),
+            list: ListState::new(2, ListAlignment::Top, px(400.)),
             zoom: 1.,
             delete_source: false,
             what_open: false,
@@ -184,7 +184,7 @@ impl NszState {
             })
             .collect();
         let top = self.list.logical_scroll_top();
-        self.list.reset(self.groups.len());
+        self.list.reset(1 + self.groups.len().max(1));
         self.list.scroll_to(top);
     }
 
@@ -277,7 +277,7 @@ impl View {
     // ------------------------------------------------------------ arquivos
 
     /// Não limpa `error`: também roda no fim de uma operação, que pode ter falhado.
-    fn load_roms(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn load_roms(&mut self, cx: &mut Context<Self>) {
         let app = self.app.clone();
         self.nsz.loading = cx.spawn(async move |this, cx| {
             let read = block(move || Ok((nsz::nsz_can_verify(app.clone()), nsz::list_roms(app)))).await;
@@ -472,72 +472,88 @@ impl View {
 
     // ------------------------------------------------------------ desenho
 
-    pub(crate) fn render_nsz(&mut self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_nsz(&mut self, _: &Pal, cx: &mut Context<Self>) -> AnyElement {
         if self.nsz.zoom != self.zoom {
             self.nsz.zoom = self.zoom;
             self.nsz.list.remeasure();
         }
         div()
-            .flex()
-            .flex_col()
+            .relative()
             .flex_1()
             .min_h_0()
-            .gap(u(sp::XL))
-            .pt(u(sp::XXL))
-            .px(u(sp::PAGE))
-            .pb(u(sp::XXL))
             .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_between()
-                    .gap(u(sp::MD))
-                    .child(search_box(&self.nsz.search, self.t(K::FilterRoms), p).w(u(360.)))
-                    .child(
-                        btn("pick-rom", Kind::Primary, p, cx)
-                            .icon(icon(Ico::Plus))
-                            .label(self.t(K::PickFile))
-                            .off(self.busy)
-                            .on_click(cx.listener(|v, _, window, cx| v.pick_rom(window, cx))),
-                    ),
+                list(self.nsz.list.clone(), cx.processor(|v: &mut Self, ix, _, cx| v.render_nsz_item(ix, cx)))
+                    .size_full(),
             )
-            .child(self.render_nsz_head(p, cx))
-            .child(if self.nsz.groups.is_empty() {
-                self.render_no_roms(p)
-            } else {
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .child(
-                        list(
-                            self.nsz.list.clone(),
-                            cx.processor(|v: &mut Self, ix, _, cx| v.render_rom_group(ix, cx)),
-                        )
-                        .size_full(),
-                    )
-                    .vertical_scrollbar(&self.nsz.list)
-                    .into_any_element()
-            })
+            .vertical_scrollbar(&self.nsz.list)
+            .into_any_element()
+    }
+
+    fn render_nsz_item(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+        let p = &self.pal();
+        let groups = self.nsz.groups.len();
+        let (content, gap) = match ix {
+            0 => (self.render_nsz_head(p, cx), sp::MD),
+            _ if groups == 0 => (self.render_no_roms(p), sp::XXL),
+            _ => (self.render_rom_group(ix - 1, cx), if ix < groups { sp::LG } else { sp::XXL }),
+        };
+        div()
+            .w_full()
+            .flex()
+            .justify_center()
+            .px(u(sp::PAGE))
+            .pb(u(gap))
+            .when(ix == 0, |d| d.pt(u(40.)))
+            .child(div().w_full().min_w_0().max_w(u(880.)).child(content))
             .into_any_element()
     }
 
     fn render_no_roms(&self, p: &Pal) -> AnyElement {
-        empty_state(Ico::Nsz, self.t(K::NoRoms), p).flex_1().min_h_0().into_any_element()
+        div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .min_h(u(120.))
+            .px(u(sp::XL))
+            .rounded(u(radius::LG))
+            .border_1()
+            .border_color(p.border)
+            .text_size(u(font::MD))
+            .text_color(p.muted)
+            .child(self.t(K::NoRoms))
+            .into_any_element()
     }
 
-    /// Painel do topo: explicação, opção de apagar, contagem, andamento e log.
     fn render_nsz_head(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         let open = self.nsz.what_open;
         let intro = if self.emu == Emu::Eden { K::NszIntro } else { K::NszIntroOther };
         let what = self.t(K::NszWhat);
-        panel(p)
+        let pick = self.t(K::PickFile);
+        let delete = self.nsz.delete_source;
+        let emus = [Emu::Eden, Emu::Yuzu, Emu::Ryujinx].map(|kind| {
+            let name = i18n::emu_name(kind);
+            seg_btn(name, name, self.emu == kind, p, cx).off(self.busy).on_click(cx.listener(move |v, _, window, cx| {
+                if v.emu != kind {
+                    v.switch_emu(kind, window, cx);
+                }
+            }))
+        });
+        let heading = div()
             .flex()
-            .flex_none()
             .flex_col()
-            .px(u(sp::XL))
-            .py(u(sp::LG))
+            .gap(u(sp::MD))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap(u(sp::MD))
+                    .min_h(u(dim::CONTROL))
+                    .child(div().text_size(u(font::XL)).font_weight(FontWeight::SEMIBOLD).child(self.t(K::NszTitle)))
+                    .child(seg("nsz-emu", self.t(K::Emulator), p).children(emus)),
+            )
+            .child(div().line_height(relative(1.5)).text_color(p.muted).child(self.paired(K::NszSub)))
             .child(
                 div().flex().child(
                     div()
@@ -549,15 +565,18 @@ impl View {
                         .tab_index(0)
                         .flex()
                         .items_center()
-                        .gap(u(sp::XS))
+                        .gap(u(sp::MD))
                         .rounded(u(radius::SM))
                         .border_1()
                         .border_color(clear())
                         .focus_visible(|s| s.border_color(p.focus))
                         .cursor_pointer()
                         .text_size(u(font::MD))
-                        .text_color(p.muted)
-                        .child(chevron(open, p))
+                        .line_height(u(14.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(p.fg_soft)
+                        .child(chevron(open, dim::ICON_MD, p.fg_soft))
+                        .min_w(u(112.))
                         .child(what)
                         .on_click(cx.listener(|v, _, _, cx| {
                             v.nsz.what_open = !v.nsz.what_open;
@@ -565,58 +584,99 @@ impl View {
                         })),
                 ),
             )
-            .when(open, |d| d.child(div().mt(u(sp::SM)).text_size(u(font::MD)).text_color(p.muted).child(self.t(intro))))
+            .when(open, |d| d.child(div().text_size(u(font::MD)).text_color(p.muted).child(self.paired(intro))));
+        let drop = panel(p)
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(u(sp::LG))
+            .h(u(180.))
+            .child(icon(Ico::Zip).size(u(32.)).text_color(p.muted))
+            .child(
+                btn("pick-rom", Kind::Primary, p, cx)
+                    .w(u(164.))
+                    .h(u(36.))
+                    .px(u(sp::XL))
+                    .icon(icon(Ico::Plus).size(u(dim::ICON)).mr(u(sp::XS)))
+                    .accessibility_label(pick.clone())
+                    .child(div().text_size(u(font::MD)).child(pick))
+                    .off(self.busy)
+                    .on_click(cx.listener(|v, _, window, cx| v.pick_rom(window, cx))),
+            );
+        let option = panel(p)
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(u(sp::XL))
+            .min_h(u(56.))
+            .px(u(sp::XL))
+            .py(u(sp::MD))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(u(sp::XS))
+                    .min_w_0()
+                    .line_height(relative(1.2))
+                    .child(div().font_weight(FontWeight::MEDIUM).child(self.t(K::DeleteOriginal)))
+                    .child(self.paired(if delete { K::QuickVerifyHint } else { K::DeleteOriginalSub }).text_size(u(font::SM)).text_color(p.muted)),
+            )
+            .child(
+                switch("delete-source", self.t(K::DeleteOriginal), delete, p)
+                    .on_click(cx.listener(|v, _, _, cx| {
+                        v.nsz.delete_source = !v.nsz.delete_source;
+                        cx.notify();
+                    }))
+                    .test_support(),
+            );
+        let log = (!self.nsz.log.is_empty()).then(|| {
+            div()
+                .relative()
+                .rounded(u(radius::MD))
+                .bg(p.input)
+                .child(
+                    div()
+                        .id("nsz-log")
+                        .test_support()
+                        .max_h(u(120.))
+                        .p(u(sp::LG))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.nsz.log_scroll)
+                        .font_family(cx.theme().mono_font_family.clone())
+                        .text_size(u(font::SM))
+                        .child(self.nsz.log.trim_end().to_string()),
+                )
+                .vertical_scrollbar(&self.nsz.log_scroll)
+        });
+        let roms = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(u(sp::MD))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(u(sp::SM))
-                    .pt(u(sp::MD))
-                    .child(
-                        check("delete-source", self.t(K::DeleteOriginal), self.nsz.delete_source)
-                            .on_change(cx.listener(|v, on: &bool, _, cx| {
-                                v.nsz.delete_source = *on;
-                                cx.notify();
-                            })),
-                    )
-                    .when(self.nsz.delete_source, |d| {
-                        d.child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_color(p.muted)
-                                .child(format!("— {}", self.t(K::QuickVerifyHint))),
-                        )
+                    .gap(u(sp::MD))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(K::RomsTitle)))
+                    .when(self.nsz.filtering, |d| {
+                        let (shown, total) = (self.nsz.shown.to_string(), self.nsz.total.to_string());
+                        d.child(small(self.tv(K::RomCount, &[("shown", &shown), ("total", &total)]), p.muted))
                     }),
             )
-            .when(self.nsz.filtering, |d| {
-                let (shown, total) = (self.nsz.shown.to_string(), self.nsz.total.to_string());
-                d.child(small(self.tv(K::RomCount, &[("shown", &shown), ("total", &total)]), p.muted).mt(u(sp::SM)))
-            })
+            .child(search_box(&self.nsz.search, self.t(K::FilterRoms), p).w(u(260.)));
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(sp::XXL))
+            .child(heading)
+            .child(drop)
+            .child(option)
             .children(self.nsz.cur.as_ref().map(|cur| self.render_running(cur, p)))
-            .when(!self.nsz.log.is_empty(), |d| {
-                d.child(
-                    div()
-                        .relative()
-                        .mt(u(sp::MD))
-                        .rounded(u(radius::MD))
-                        .bg(p.input)
-                        .child(
-                            div()
-                                .id("nsz-log")
-                                .test_support()
-                                .max_h(u(120.))
-                                .p(u(sp::LG))
-                                .overflow_y_scroll()
-                                .track_scroll(&self.nsz.log_scroll)
-                                .font_family(cx.theme().mono_font_family.clone())
-                                .text_size(u(font::SM))
-                                .child(self.nsz.log.trim_end().to_string()),
-                        )
-                        .vertical_scrollbar(&self.nsz.log_scroll),
-                )
-            })
+            .children(log)
+            .child(roms)
             .into_any_element()
     }
 
@@ -632,7 +692,6 @@ impl View {
             .aria_min_numeric_value(0.)
             .aria_max_numeric_value(100.)
             .when_some(percent, |d, v| d.aria_numeric_value(v.round()))
-            .mt(u(sp::MD))
             .px(u(sp::LG))
             .py(u(sp::MD))
             .rounded(u(radius::MD))
@@ -644,7 +703,7 @@ impl View {
                     .flex()
                     .items_center()
                     .gap(u(sp::MD))
-                    .mb(u(sp::SM))
+                    .mb(u(sp::MD))
                     .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(verb))
                     .child(div().min_w_0().truncate().child(cur.name.clone()))
                     .child(div().flex_none().text_color(p.muted).child(self.nsz_stage_text(cur)))
@@ -659,7 +718,7 @@ impl View {
         let p = &self.pal();
         let g = &self.nsz.groups[ix];
         let open = self.nsz.is_open(&g.key);
-        let avatar = avatar(self.rom_cover(&g.key).cloned(), model::initials(&g.name), p);
+        let avatar = avatar(self.rom_cover(&g.key).cloned(), model::initials(&g.name), dim::AVATAR, p);
         let head = div()
             .id("head")
             .test_support()
@@ -679,7 +738,7 @@ impl View {
             .cursor_pointer()
             .text_size(u(font::MD))
             .font_weight(FontWeight::MEDIUM)
-            .child(chevron(open, p))
+            .child(chevron(open, dim::ICON, p.muted))
             .child(avatar)
             .child(div().min_w_0().truncate().child(g.name.clone()))
             .child(count(g.items.len().to_string(), p))
@@ -689,14 +748,13 @@ impl View {
                 if !v.nsz.toggled.remove(&g.key) {
                     v.nsz.toggled.insert(g.key.clone());
                 }
-                v.nsz.list.remeasure_items(ix..ix + 1);
+                v.nsz.list.remeasure_items(ix + 1..ix + 2);
                 cx.notify();
             }));
         let last = g.items.len() - 1;
         div()
             .id(SharedString::from(g.key.clone()))
             .w_full()
-            .when(ix + 1 < self.nsz.groups.len(), |d| d.pb(u(sp::LG)))
             .child(
                 panel(p).child(head).when(open, |d| {
                     d.child(
@@ -735,6 +793,7 @@ impl View {
         let action = |op: Op, k: K, cx: &mut Context<Self>| {
             let rom = r.clone();
             btn(op.name(), Kind::Ghost, p, cx)
+                .w(u(if k == K::Decompress { 112. } else { 92. }))
                 .label(self.t(k))
                 .off(self.busy)
                 .on_click(cx.listener(move |v, _, _, cx| v.run_nsz(op, rom.clone(), cx)))
@@ -780,8 +839,8 @@ impl View {
 }
 
 /// Seta que aponta para baixo quando a seção está aberta.
-fn chevron(open: bool, p: &Pal) -> impl IntoElement {
-    icon(Ico::Chev).size(u(dim::ICON)).flex_none().text_color(p.muted).when(open, |i| i.rotate(percentage(0.25)))
+fn chevron(open: bool, size: f32, color: Hsla) -> impl IntoElement {
+    icon(Ico::Chev).size(u(size)).flex_none().text_color(color).when(open, |i| i.rotate(percentage(0.25)))
 }
 
 #[cfg(test)]

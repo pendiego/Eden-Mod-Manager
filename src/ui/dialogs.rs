@@ -1,25 +1,20 @@
-//! Menu do logotipo e diálogos. As seções de Configurações ficam em `settings.rs`.
-
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::base::Sheet;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, dialog::DialogId};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Anchor, AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, FontWeight, InteractiveElement as _,
+    AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, FontWeight, InteractiveElement as _,
     IntoElement, ObjectFit, ParentElement as _, Pixels, Render, Role, SharedString, Stateful, StatefulInteractiveElement as _,
     Styled as _, StyledImage as _, Subscription, Window, div, img, px, relative,
 };
 
 use super::theme::{Pal, dim, font, radius, sp, u, zoom};
-use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, btn, check, icon, logo, notice, radio, small, spinner, stat, tag, tip,
-};
+use super::widgets::{BtnExt as _, Ico, Kind, btn, btn_lg, check, icon, radio, small, spinner};
 use super::{Progress, View, back, model, run};
-use crate::emu::Kind as Emu;
 use crate::gamebanana::{self, GbDetail, GbMod};
 use crate::i18n::K;
 use crate::install::{Destination, Installed};
@@ -30,11 +25,7 @@ pub(crate) enum ModalKind {
     Choose,
     Save,
     Remove,
-    GbMod,
-    Dependencies,
     Update,
-    Settings,
-    Saves,
     Profiles,
 }
 
@@ -42,9 +33,7 @@ impl ModalKind {
     fn width(self) -> f32 {
         match self {
             ModalKind::Remove => 440.,
-            ModalKind::GbMod => 640.,
-            ModalKind::Dependencies | ModalKind::Settings => 680.,
-            ModalKind::Choose | ModalKind::Save | ModalKind::Update | ModalKind::Saves | ModalKind::Profiles => 520.,
+            ModalKind::Choose | ModalKind::Save | ModalKind::Update | ModalKind::Profiles => 520.,
         }
     }
 }
@@ -75,8 +64,21 @@ impl Render for Modal {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum DrawerKind {
+    Saves,
+    GbMod,
+}
+
+pub(crate) struct Drawer {
+    pub(crate) kind: DrawerKind,
+    pub(crate) focus: FocusHandle,
+    pub(crate) back_to: Option<FocusHandle>,
+}
+
 #[derive(Default)]
 pub(crate) struct DialogState {
+    pub(crate) drawer: Option<Drawer>,
     /// Diálogos abertos, do mais antigo ao mais novo.
     open: Vec<(ModalKind, DialogId)>,
     // Os dados abaixo ficam depois de fechar: o diálogo ainda é desenhado durante a animação de saída.
@@ -200,10 +202,9 @@ impl View {
         self.open_modal(ModalKind::Remove, window, cx);
     }
 
-    /// Popup de um cartão do GameBanana.
     pub(crate) fn open_gb_mod(&mut self, m: GbMod, window: &mut Window, cx: &mut Context<Self>) {
         self.dialogs.gb_mod = Some(m);
-        self.open_modal(ModalKind::GbMod, window, cx);
+        self.open_drawer(DrawerKind::GbMod, window, cx);
         self.load_gb_detail(window, cx);
     }
 
@@ -238,12 +239,6 @@ impl View {
             .ok();
         })
         .detach();
-    }
-
-    /// Diálogo de dependências do Smash, com a situação relida.
-    pub(crate) fn open_dependencies(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.refresh_fw(window, cx);
-        self.open_modal(ModalKind::Dependencies, window, cx);
     }
 
     /// Procura atualização a pedido: abre `Update` ou avisa que já é a mais recente.
@@ -284,54 +279,59 @@ impl View {
         .detach();
     }
 
-    // ------------------------------------------------------------ menu
+    pub(crate) fn open_drawer(&mut self, kind: DrawerKind, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = cx.focus_handle();
+        let back_to = match self.dialogs.drawer.take() {
+            Some(d) => d.back_to,
+            None => window.focused(cx),
+        };
+        focus.focus(window, cx);
+        self.dialogs.drawer = Some(Drawer { kind, focus, back_to });
+        cx.notify();
+    }
 
-    /// Botão do logotipo no trilho, com Configurações, Guia e Procurar atualizações.
-    pub(crate) fn render_logo_menu(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
-        type Run = fn(&mut View, &mut Window, &mut Context<View>);
-        let label = self.t(K::Menu);
-        let items: [(Ico, SharedString, bool, Run); 3] = [
-            (Ico::Settings, self.t(K::Settings).into(), false, |v, w, cx| v.open_settings(w, cx)),
-            (Ico::Help, self.t(K::GuideOpen).into(), self.busy, |v, w, cx| v.open_onboarding(w, cx)),
-            (Ico::Update, self.t(K::UpdCheck).into(), self.busy, |v, w, cx| v.check_update(w, cx)),
-        ];
-        let view = cx.weak_entity();
-        btn("logo", Kind::Icon, p, cx)
-            .size(u(dim::RAIL_BTN))
-            .rounded(px(radius::MD * self.zoom))
-            .tooltip(label.clone())
-            .accessibility_label(label)
-            // o logotipo é branco: no tema claro precisa de um fundo escuro
-            .child(if p.dark {
-                div().child(img(logo()).size(u(32.)))
-            } else {
-                div().p(u(sp::XS)).rounded(u(radius::MD)).bg(p.primary).child(img(logo()).size(u(24.)))
+    pub(crate) fn close_drawer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(focus) = self.dialogs.drawer.take().and_then(|d| d.back_to) {
+            focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn render_drawer(&mut self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let drawer = self.dialogs.drawer.as_ref()?;
+        let (kind, focus) = (drawer.kind, drawer.focus.clone());
+        let (width, label, content) = match kind {
+            DrawerKind::Saves => (460., self.t(K::Saves), self.render_saves(p, cx)),
+            DrawerKind::GbMod => {
+                let name = self.dialogs.gb_mod.as_ref().map(|m| m.entry.name.clone()).unwrap_or_default();
+                (520., name, self.render_gb_mod(p, window, cx))
+            }
+        };
+        let weak = cx.weak_entity();
+        let surface = div()
+            .id("drawer")
+            .role(Role::Dialog)
+            .aria_label(SharedString::from(label))
+            .absolute()
+            .top_0()
+            .right_0()
+            .h_full()
+            .w(px(width * self.zoom).min(window.viewport_size().width))
+            .flex()
+            .flex_col()
+            .bg(p.toast)
+            .border_l_1()
+            .border_color(p.border)
+            .occlude()
+            .child(content);
+        let sheet = Sheet::new(cx)
+            .focus_handle(focus)
+            .request_close(move |window, cx| {
+                weak.update(cx, |v, cx| v.close_drawer(window, cx)).ok();
             })
-            // abaixo do logotipo: ao lado ele ficaria centrado e sairia pelo topo da janela
-            .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, cx| {
-                items.iter().fold(menu.min_w(px(210. * zoom(cx))), |menu, (i, label, off, run)| {
-                    let (i, off, run, view, text) = (*i, *off, *run, view.clone(), label.clone());
-                    let item = PopupMenuItem::element(move |_, _| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(u(sp::SM))
-                            .h(u(dim::CONTROL))
-                            .text_size(u(font::MD))
-                            .when(off, |d| d.opacity(0.4))
-                            .child(icon(i).size(u(dim::ICON)))
-                            .child(text.clone())
-                    });
-                    menu.item(item.accessibility_label(label.clone()).disabled(off).on_click(move |_, window, cx| {
-                        let view = view.clone();
-                        // o menu devolve o foco ao fechar: só depois disso o diálogo pode tomá-lo
-                        window.defer(cx, move |window, cx| {
-                            view.update(cx, |v, cx| run(v, window, cx)).ok();
-                        });
-                    }))
-                })
-            })
-            .into_any_element()
+            .overlay(div().absolute().inset_0().bg(p.backdrop).occlude())
+            .surface(surface);
+        Some(sheet.into_any_element())
     }
 
     // ------------------------------------------------------------ corpos
@@ -343,11 +343,7 @@ impl View {
             ModalKind::Choose => self.render_choose(&p, window, cx),
             ModalKind::Save => self.render_save(&p, cx),
             ModalKind::Remove => self.render_remove(&p, cx),
-            ModalKind::GbMod => self.render_gb_mod(&p, window, cx),
-            ModalKind::Dependencies => self.render_dependencies(&p, window, cx),
             ModalKind::Update => self.render_update(&p, cx),
-            ModalKind::Settings => self.render_settings(&p, window, cx),
-            ModalKind::Saves => self.render_saves(&p, window, cx),
             ModalKind::Profiles => self.render_profiles(&p, window, cx),
         }
     }
@@ -403,7 +399,7 @@ impl View {
             .child(
                 scroll("choices", middle_height(0.8, window, cx))
                     .my(u(sp::MD))
-                    .child(div().flex().flex_col().gap(u(sp::SM)).children(rows)),
+                    .child(div().flex().flex_col().gap(u(sp::MD)).children(rows)),
             )
             .child(
                 actions()
@@ -496,7 +492,7 @@ impl View {
                     .text_size(u(font::MD))
                     .line_height(relative(1.5))
                     .text_color(p.fg_soft)
-                    .child(self.t(desc)),
+                    .child(self.paired(desc)),
             )
             .child(
                 actions()
@@ -504,6 +500,7 @@ impl View {
                     .child(
                         btn("remove-ok", Kind::Danger, p, cx)
                             .icon(icon(Ico::Trash))
+                            .w(u(104.))
                             .label(self.t(K::Remove))
                             .on_click(cx.listener(|v, _, window, cx| {
                                 let Some(item) = &v.dialogs.removing else { return };
@@ -536,6 +533,7 @@ impl View {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         btn(id, style, p, cx)
+            .w(u(88.))
             .label(self.t(label))
             .on_click(cx.listener(move |v, _, window, cx| v.close_modal(kind, window, cx)))
     }
@@ -547,41 +545,59 @@ impl View {
         let cover = |url: &String| {
             img(url.clone()).image_cache(&self.thumbs).absolute().inset_0().size_full().object_fit(ObjectFit::Cover)
         };
+        let meta = self.bilingual(|lang| {
+            let mut meta: Vec<String> = m.category.iter().cloned().collect();
+            if let Some(d) = detail {
+                meta.extend(d.submitter.iter().map(|n| crate::i18n::t(lang, self.emu_name(), K::GbBy, &[("name", n)])));
+                meta.extend(d.version.iter().map(|v| format!("v{v}")));
+                if d.updated > 0 {
+                    let date = model::date(d.updated as i64, lang);
+                    meta.push(crate::i18n::t(lang, self.emu_name(), K::GbUpdated, &[("date", &date)]));
+                }
+            }
+            meta.join(" · ")
+        });
+        let pending = if self.dialogs.gb_detail_err.is_some() { "–" } else { "…" };
+        let downloads = detail.map_or_else(|| pending.into(), |d| model::compact(d.downloads, self.lang));
+        let size = match detail {
+            Some(d) if d.size > 0 => model::fmt_size(d.size, self.lang),
+            Some(_) => "–".into(),
+            None => pending.into(),
+        };
+        let stat = |value: String, label: K| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .items_center()
+                .justify_center()
+                .gap(u(sp::XS))
+                .h(u(56.))
+                .rounded(u(radius::MD))
+                .bg(p.ghost)
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(value))
+                .child(div().text_size(u(font::XS)).text_color(p.muted).child(self.t(label)))
+        };
         let stats = div()
             .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_x(u(sp::LG))
-            .gap_y(u(sp::XS))
-            .mt(u(sp::XXS))
-            .mb(u(sp::MD))
-            .text_size(u(font::SM))
-            .text_color(p.muted)
-            .children(m.category.clone().map(|c| tag(c, 160., p)))
-            .when_some(detail, |d, i| {
-                d.children(i.submitter.as_ref().map(|n| self.tv(K::GbBy, &[("name", n)])))
-                    .children(i.version.as_ref().map(|v| format!("v{v}")))
-            })
-            .child(stat(Ico::Eye, model::compact(m.views.into(), self.lang)).id("gbm-views").tooltip(tip(self.t(K::GbViews))))
-            .child(stat(Ico::Heart, model::compact(m.likes.into(), self.lang)))
-            .when_some(detail, |d, i| {
-                d.child(stat(Ico::Update, model::compact(i.downloads, self.lang)))
-                    .when(i.size > 0, |d| d.child(model::fmt_size(i.size, self.lang)))
-                    .when(i.updated > 0, |d| {
-                        let date = model::date(i.updated as i64, self.lang);
-                        d.child(self.tv(K::GbUpdated, &[("date", &date)]))
-                    })
-            });
+            .flex_none()
+            .gap(u(sp::MD))
+            .child(stat(model::compact(m.views.into(), self.lang), K::StatViews))
+            .child(stat(model::compact(m.likes.into(), self.lang), K::StatLikes))
+            .child(stat(downloads, K::StatDownloads))
+            .child(stat(size, K::StatSize));
         let text = if let Some(e) = &self.dialogs.gb_detail_err {
             div()
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap(u(sp::SM))
+                .gap(u(sp::MD))
                 .text_color(p.muted)
                 .child(crate::i18n::tr_err(self.lang, e))
                 .child(
                     btn("gbm-retry", Kind::Link, p, cx)
+                        .w(u(88.))
                         .label(self.t(K::Retry))
                         .on_click(cx.listener(|v, _, window, cx| v.load_gb_detail(window, cx))),
                 )
@@ -596,126 +612,107 @@ impl View {
                 .child(spinner(14., cx))
                 .child(self.t(K::GbDetailLoading))
         };
-        let warn = |text: String, color| {
+        let warn = |text: Div, color| {
             div()
                 .flex()
-                .items_start()
+                .flex_none()
+                .items_center()
                 .gap(u(sp::MD))
-                .mb(u(sp::LG))
                 .text_size(u(font::SM))
-                .line_height(relative(1.4))
                 .text_color(color)
                 .child(icon(Ico::Alert).size(u(dim::ICON)).flex_none().text_color(p.warn_fg))
                 .child(div().flex_1().min_w_0().child(text))
         };
         let url = model::github_url(&m.entry);
-        body(&m.entry.name, p)
+        let view_label = self.t(K::ViewGb);
+        let footer = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(u(sp::MD))
+            .h(u(76.))
+            .px(u(sp::X3))
+            .border_t_1()
+            .border_color(p.border)
+            .child(
+                btn_lg("gbm-install", Kind::Primary, p, cx)
+                    .flex_1()
+                    .label(self.t(if installed { K::GbInstalled } else { K::Install }))
+                    .off(self.busy || installed)
+                    .on_click(cx.listener(|v, _, window, cx| {
+                        let Some(m) = &v.dialogs.gb_mod else { return };
+                        let (entry, nsfw) = (m.entry.clone(), m.nsfw);
+                        v.close_drawer(window, cx);
+                        v.install(entry, nsfw, None, window, cx);
+                    })),
+            )
+            .child(
+                btn("gbm-open", Kind::Outline, p, cx)
+                    .w(u(192.))
+                    .h(u(dim::CONTROL_LG))
+                    .icon(icon(Ico::External).size(u(dim::ICON_MD)).mr(u(sp::XS)))
+                    .accessibility_label(view_label.clone())
+                    .child(div().text_size(u(font::MD)).font_weight(FontWeight::NORMAL).child(view_label))
+                    .on_click(move |_, _, cx| cx.open_url(&url)),
+            )
+            .child(
+                btn("gbm-close", Kind::Icon, p, cx)
+                    .size(u(dim::CONTROL_LG))
+                    .icon(icon(Ico::X).size(u(dim::ICON_NAV)))
+                    .accessibility_label(self.t(K::SetClose))
+                    .tooltip(self.t(K::SetClose))
+                    .on_click(cx.listener(|v, _, window, cx| v.close_drawer(window, cx))),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
             .child(
                 div()
                     .relative()
-                    .mt(u(-sp::SM))
-                    .mx(u(-sp::MD))
-                    .mb(u(sp::LG))
-                    .h(px(320. * self.zoom).min(window.viewport_size().height * 0.4))
-                    .rounded(u(radius::MD))
+                    .flex_none()
+                    .h(px(280. * self.zoom).min(window.viewport_size().height * 0.4))
                     .overflow_hidden()
                     .bg(p.badge)
                     // a miniatura fica por baixo até a imagem grande chegar
                     .children(m.thumb.as_ref().map(cover))
                     .children(detail.and_then(|d| d.image.as_ref()).map(cover)),
             )
-            .child(heading(m.entry.name.clone()))
-            .child(stats)
             .child(
-                // uma posição de rolagem por mod
-                scroll(SharedString::from(format!("gbm-text-{}", m.entry.id)), px(133. * self.zoom))
-                    .min_h(u(42.))
-                    .child(text),
-            )
-            .child(div().h(u(sp::LG)))
-            .when(m.nsfw, |d| d.child(warn(self.t(K::NsfwModWarn), p.warn_fg)))
-            .child(warn(self.t(K::GbWarnShort), p.muted))
-            .child(
-                actions()
+                div()
+                    .id("gbm-details")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap(u(sp::LG))
+                    .p(u(sp::X3))
                     .child(
-                        btn("gbm-open", Kind::Ghost, p, cx)
-                            .label(self.t(K::ViewGb))
-                            .on_click(move |_, _, cx| cx.open_url(&url)),
+                        div()
+                            .flex_none()
+                            .text_size(u(font::XL))
+                            .line_height(u(24.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(m.entry.name.clone()),
                     )
-                    .child(div().flex_1())
-                    .child(self.close_btn("gbm-close", Kind::Ghost, K::SetClose, ModalKind::GbMod, p, cx))
+                    .child(div().flex_none().text_size(u(font::SM)).text_color(p.muted).child(meta))
+                    .child(stats)
                     .child(
-                        btn("gbm-install", Kind::Primary, p, cx)
-                            .label(self.t(if installed { K::GbInstalled } else { K::Install }))
-                            .off(self.busy || installed)
-                            .on_click(cx.listener(|v, _, window, cx| {
-                                let Some(m) = &v.dialogs.gb_mod else { return };
-                                let (entry, nsfw) = (m.entry.clone(), m.nsfw);
-                                v.close_modal(ModalKind::GbMod, window, cx);
-                                v.install(entry, nsfw, None, window, cx);
-                            })),
-                    ),
+                        // uma posição de rolagem por mod
+                        div()
+                            .id(SharedString::from(format!("gbm-text-{}", m.entry.id)))
+                            .min_h(u(dim::COVER))
+                            .overflow_y_scroll()
+                            .text_size(u(font::MD))
+                            .line_height(u(dim::ICON_XL))
+                            .text_color(p.fg_soft)
+                            .child(text),
+                    )
+                    .when(m.nsfw, |d| d.child(warn(self.paired(K::NsfwModWarn), p.warn_fg)))
+                    .child(warn(self.paired(K::GbWarnShort), p.muted)),
             )
-            .into_any_element()
-    }
-
-    fn render_dependencies(&self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.t(K::Dependencies);
-        let warning = match self.emu {
-            Emu::Eden => None,
-            Emu::Yuzu => Some(K::DependenciesYuzu),
-            Emu::Ryujinx => Some(K::DependenciesRyujinx),
-        };
-        let step = |n: u8, head: K, text: K| {
-            div()
-                .flex()
-                .items_start()
-                .gap(u(sp::MD))
-                .mb(u(sp::XL))
-                .child(div().flex_none().w(u(16.)).child(format!("{n}.")))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .items_start()
-                        .gap(u(sp::MD))
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(head)))
-                        .child(self.t(text))
-                        // a situação dos frameworks só aparece no primeiro passo
-                        .when_some(self.fw_missing().filter(|_| n == 1 && self.emu != Emu::Yuzu), |d, missing| {
-                            if missing.is_empty() {
-                                return d.child(div().text_color(p.ok).child(self.t(K::DependenciesReady)));
-                            }
-                            let text = self.tv(K::DependenciesMissing, &[("list", &missing)]);
-                            d.child(div().text_color(p.muted).child(text)).child(
-                                btn("deps-install", Kind::Primary, p, cx)
-                                    .label(self.t(K::DependenciesInstallNow))
-                                    .off(self.busy)
-                                    .on_click(cx.listener(|v, _, window, cx| v.install_frameworks(window, cx))),
-                            )
-                        }),
-                )
-        };
-        let content = div()
-            .child(div().mt(u(sp::SM)).mb(u(sp::LG)).child(self.t(K::DependenciesIntro)))
-            .children(warning.map(|k| notice(Tone::Warn, self.t(k), p).mb(u(sp::LG))))
-            .child(step(1, K::DependenciesStep1, K::DependenciesAuto))
-            .child(step(2, K::DependenciesStep3, K::DependenciesVerify))
-            .child(step(3, K::DependenciesStep4, K::DependenciesInstall))
-            .child(div().text_color(p.muted).child(self.t(K::DependenciesOther)));
-        body(&title, p)
-            .child(heading(title))
-            .child(scroll("deps-body", middle_height(0.8, window, cx)).mt(u(sp::MD)).child(content))
-            .child(actions().mt(u(sp::XL)).child(self.close_btn(
-                "deps-close",
-                Kind::Primary,
-                K::SetClose,
-                ModalKind::Dependencies,
-                p,
-                cx,
-            )))
+            .child(footer)
             .into_any_element()
     }
 
@@ -799,13 +796,14 @@ pub(super) fn middle_height(share: f32, window: &Window, cx: &App) -> Pixels {
 
 #[cfg(all(test, feature = "driver"))]
 mod window_tests {
-    use super::super::testing;
+    use super::super::{Tab, testing};
     use super::*;
     use crate::i18n::Lang;
     use crate::install::{Prepared, RootInfo};
     use crate::prefs::UiPrefs;
-    use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+    use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{AnyWindowHandle, TestAppContext};
+    use crate::catalog::{ModEntry, ModKind, Source};
 
     fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<View>) {
         testing::open(UiPrefs { lang: Some(Lang::En), guide_seen: true, ..Default::default() }, cx)
@@ -896,29 +894,21 @@ mod window_tests {
     }
 
     #[gpui_kit::test]
-    fn logo_menu_opens_settings_and_escape_closes_them(cx: &mut TestAppContext) {
+    fn rail_opens_pages(cx: &mut TestAppContext) {
         let (window, view) = open(cx);
         cx.update_window(window, |_, window, cx| {
+            view.update(cx, |v, _| v.emu_ready = true);
             window.render_frame(cx);
-            window.click("logo", cx);
+            window.click("nav-settings", cx);
             window.render_frame(cx);
-            let items = window.find_all_by_role(Role::MenuItem);
-            assert_eq!(items.len(), 3);
-            assert!(items.iter().all(|i| i.bounds().top() >= px(0.)), "menu cortado no topo da janela");
-            window.press("down", cx);
-            window.press("enter", cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            assert!(view.read(cx).modal_open(ModalKind::Settings));
-            window.press("enter", cx);
-            assert_eq!(view.read(cx).lang, Lang::En, "Enter logo ao abrir não troca o idioma");
+            assert_eq!(view.read(cx).tab, Tab::Settings);
             window.click("Português", cx);
             assert_eq!(view.read(cx).lang, Lang::Pt);
-            window.press("escape", cx);
-            assert!(!view.read(cx).modal_open(ModalKind::Settings), "o diálogo precisa ficar com o foco");
+            window.click("nav-guide", cx);
+            assert_eq!(view.read(cx).tab, Tab::Guide);
+            window.click("logo", cx);
+            assert_eq!(view.read(cx).tab, Tab::Mods);
+            assert_eq!(view.read(cx).mods.selected, None);
         })
         .unwrap();
     }
@@ -927,13 +917,7 @@ mod window_tests {
     #[gpui_kit::test]
     fn every_dialog_keeps_its_buttons_reachable(cx: &mut TestAppContext) {
         let (window, view) = open(cx);
-        let kinds = [
-            (ModalKind::Dependencies, "deps-close"),
-            (ModalKind::Update, "upd-later"),
-            (ModalKind::Settings, "set-close"),
-            (ModalKind::Saves, "saves-close"),
-            (ModalKind::Profiles, "profiles-close"),
-        ];
+        let kinds = [(ModalKind::Update, "upd-later"), (ModalKind::Profiles, "profiles-close")];
         cx.simulate_window_resize(window, gpui_kit::size(px(900.), px(600.)));
         for (kind, button) in kinds {
             cx.update_window(window, |_, window, cx| {
@@ -954,6 +938,75 @@ mod window_tests {
             cx.executor().advance_clock(std::time::Duration::from_secs(1));
             cx.run_until_parked();
         }
+    }
+
+    #[gpui_kit::test]
+    fn drawers_keep_buttons_reachable_and_restore_focus(cx: &mut TestAppContext) {
+        let (window, view) = open(cx);
+        cx.simulate_window_resize(window, gpui_kit::size(px(900.), px(600.)));
+        let drawers = [
+            (DrawerKind::Saves, ["saves-close", "saves-now", "saves-open"]),
+            (DrawerKind::GbMod, ["gbm-close", "gbm-install", "gbm-open"]),
+        ];
+        for (kind, buttons) in drawers {
+            for by_key in [true, false] {
+                cx.update_window(window, |_, window, cx| {
+                    let before = cx.focus_handle();
+                    before.focus(window, cx);
+                    view.update(cx, |v, cx| {
+                        v.busy = false;
+                        match kind {
+                            DrawerKind::Saves => v.open_saves(window, cx),
+                            DrawerKind::GbMod => open_long_gb_mod(v, window, cx),
+                        }
+                        v.fill_library(40);
+                        v.error = None;
+                    });
+                    window.render_frame(cx);
+                    assert_ne!(window.focused(cx), Some(before.clone()), "{kind:?}: foco na gaveta");
+                    let view_size = window.viewport_size();
+                    for button in buttons {
+                        let b = window.find(button).bounds();
+                        assert!(
+                            b.top() >= px(0.) && b.bottom() <= view_size.height && b.right() <= view_size.width,
+                            "{button} {b:?} {view_size:?}"
+                        );
+                    }
+                    if by_key { window.press("escape", cx) } else { window.click(buttons[0], cx) }
+                    assert!(view.read(cx).dialogs.drawer.is_none(), "{kind:?} {by_key}");
+                    assert_eq!(window.focused(cx), Some(before), "{kind:?} {by_key}");
+                })
+                .unwrap();
+                cx.run_until_parked();
+            }
+        }
+    }
+
+    fn open_long_gb_mod(v: &mut View, window: &mut Window, cx: &mut Context<View>) {
+        let entry = ModEntry {
+            id: "gamebanana:1".into(),
+            tid: None,
+            name: "Mod with a long name ".repeat(6),
+            version: None,
+            kind: ModKind::Archive,
+            files: Vec::new(),
+            size: 0,
+            group: String::new(),
+            source: Source::Gamebanana,
+            revision: None,
+        };
+        let detail = GbDetail {
+            text: "line\n".repeat(80),
+            image: None,
+            submitter: Some("someone".into()),
+            version: Some("1.0".into()),
+            downloads: 51_900,
+            size: 12 << 20,
+            updated: 1,
+        };
+        v.dialogs.gb_details.insert(entry.id.clone(), Arc::new(detail));
+        let m = GbMod { entry, thumb: None, likes: 1, views: 2, featured: false, nsfw: true, category: None };
+        v.open_gb_mod(m, window, cx);
     }
 
     #[gpui_kit::test]

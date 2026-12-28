@@ -6,18 +6,17 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, FocusHandle, FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Task, TestSupportExt as _, Window, div, img,
+    relative,
 };
 
 use super::theme::{Pal, dim, font, radius, sp, u};
-use super::widgets::{
-    BtnExt as _, Ico, Kind, Tone, badge, btn, icon, logo, seg, seg_btn, small, spinner, step_number, tip,
-};
-use super::{View, block};
+use super::widgets::{BtnExt as _, Ico, Kind, btn, btn_lg, icon, logo, seg, small, spinner, tip};
+use super::{Tab, View, block};
 use crate::app;
 use crate::emu::Kind as Emu;
-use crate::i18n::{self, K};
+use crate::i18n::{self, K, Lang};
 
-const COLUMN: f32 = 560.;
+const COLUMN: f32 = 640.;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Step {
@@ -161,7 +160,10 @@ impl View {
                     self.switch_emu(pick, window, cx);
                 }
             }
-            Step::Ready => self.close_onboarding(cx),
+            Step::Ready => {
+                self.tab = Tab::Mods;
+                self.close_onboarding(cx);
+            }
         }
     }
 
@@ -180,67 +182,124 @@ impl View {
 
     pub(crate) fn render_onboarding(&self, ob: &Onboarding, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         let step = ob.step;
-        let current = match step {
-            Step::Welcome => 1,
-            Step::Emulator => 2,
-            Step::Ready => 3,
+        let (current, label) = match step {
+            Step::Welcome => (1usize, K::ObWelcomeTitle),
+            Step::Emulator => (2, K::ObEmuTitle),
+            Step::Ready => (3, K::ObReadyTitle),
         };
-        let label = self.t(match step {
-            Step::Welcome => K::ObWelcomeTitle,
-            Step::Emulator => K::ObEmuTitle,
-            Step::Ready => K::ObReadyTitle,
-        });
-        let bars = (1..=3usize).map(|n| {
+        let steps = [K::ObStep1, K::Emulator, K::ObStep3].into_iter().zip(1usize..).map(|(name, n)| {
+            let dot = div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(u(22.))
+                .rounded_full()
+                .bg(if n <= current { p.primary } else { p.badge })
+                .text_color(if n <= current { p.on_primary } else { p.muted })
+                .text_size(u(font::XS))
+                .font_weight(FontWeight::SEMIBOLD);
+            let dot = if n < current {
+                dot.child(icon(Ico::Check).size(u(dim::ICON_SM)))
+            } else {
+                dot.child(n.to_string())
+            };
             div()
                 .id(("ob-step", n))
-                .w(u(28.))
-                .h(u(sp::XS))
-                .rounded_full()
-                .bg(if n <= current { p.fg } else { p.border })
                 .aria_label(self.tv(K::ObStep, &[("n", &n.to_string()), ("total", "3")]))
+                .flex()
+                .w(u(match n { 1 => 108., 2 => 96., _ => 132. }))
+                .items_center()
+                .gap(u(sp::MD))
+                .child(dot)
+                .child(
+                    div()
+                        .min_w_0()
+                        .text_size(u(font::MD))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(if n == current { p.fg } else { p.muted })
+                        .child(self.t(name)),
+                )
         });
+        let skip = self.t(K::ObSkip);
         let top = div()
             .flex()
             .flex_none()
             .items_center()
-            .justify_between()
-            .h(u(52.))
+            .h(u(72.))
             .border_b_1()
             .border_color(p.border)
-            .child(div().flex().items_center().gap(u(sp::SM)).children(bars))
+            .child(div().flex_1())
+            .child(div().flex().min_w_0().items_center().gap(u(sp::X3)).children(steps))
             .child(
-                btn("ob-skip", Kind::Ghost, p, cx)
-                    .label(self.t(K::ObSkip))
-                    .on_click(cx.listener(|v, _, _, cx| v.close_onboarding(cx))),
+                div().flex_1().min_w(u(48.)).flex().justify_end().child(
+                    btn("ob-skip", Kind::Ghost, p, cx)
+                        .w(u(60.))
+                        .mr(u(-sp::LG))
+                        .accessibility_label(skip.clone())
+                        .child(div().text_size(u(font::MD)).font_weight(FontWeight::NORMAL).child(skip))
+                        .on_click(cx.listener(|v, _, _, cx| v.close_onboarding(cx))),
+                ),
             );
         let body: AnyElement = match step {
             Step::Welcome => self.render_onboarding_welcome(p, cx),
             Step::Emulator => self.render_onboarding_emulator(ob, p, cx),
             Step::Ready => self.render_onboarding_ready(ob, p),
         };
-        let middle = div().w_full().flex_1().min_h_0().child(
-            div().size_full().overflow_y_scrollbar().id("ob-body").child(
-                div().pr(u(sp::LG)).py(u(sp::XXL)).child(body),
-            ),
-        );
+        let middle = div()
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .child(div().size_full().overflow_y_scrollbar().id("ob-body").child(body));
         let back = (step != Step::Welcome).then(|| {
-            btn("ob-back", Kind::Ghost, p, cx)
-                .label(self.t(K::ObBack))
+            let text = self.t(K::ObBack);
+            btn_lg("ob-back", Kind::Ghost, p, cx)
+                .w(u(104.))
+                .accessibility_label(text.clone())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(u(sp::MD))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(icon(Ico::ArrowLeft).size(u(dim::ICON_MD)))
+                        .child(text),
+                )
                 .on_click(cx.listener(|v, _, window, cx| v.onboarding_back(window, cx)))
         });
-        let next = self.t(if step == Step::Ready { K::ObFinish } else { K::ObNext });
+        let next = match step {
+            Step::Welcome => self.t(K::ObStart),
+            Step::Emulator => {
+                let name = i18n::emu_name(ob.pick.unwrap_or(self.emu));
+                i18n::t(self.lang, name, K::ObContinue, &[])
+            }
+            Step::Ready => self.t(K::ObFinish),
+        };
         let footer = div()
             .flex()
             .flex_none()
             .items_center()
-            .h(u(64.))
+            .h(u(80.))
             .border_t_1()
             .border_color(p.border)
             .children(back)
             .child(div().flex_1())
             .child(
-                btn("ob-next", Kind::Primary, p, cx)
-                    .label(next)
+                btn_lg("ob-next", Kind::Primary, p, cx)
+                    .w(u(match step {
+                        Step::Welcome => 152.,
+                        Step::Emulator => 240.,
+                        Step::Ready => 208.,
+                    }))
+                    .accessibility_label(next.clone())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(u(sp::MD))
+                            .child(next)
+                            .child(icon(Ico::ArrowRight).size(u(dim::ICON_MD))),
+                    )
                     .off(!self.onboarding_can_next())
                     .on_click(cx.listener(|v, _, window, cx| v.onboarding_next(window, cx))),
             );
@@ -256,7 +315,7 @@ impl View {
         div()
             .id("onboarding")
             .role(Role::Group)
-            .aria_label(label)
+            .aria_label(self.t(label))
             .track_focus(&ob.focus)
             .on_key_down(cx.listener(|v, ev: &KeyDownEvent, window, cx| {
                 let own = v.onboarding.as_ref().is_some_and(|ob| ob.focus.is_focused(window));
@@ -276,107 +335,152 @@ impl View {
 
     fn render_onboarding_welcome(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         let mark = if p.dark {
-            div().flex_none().child(img(logo()).size(u(72.)))
+            div().flex_none().child(img(logo()).size(u(88.)))
         } else {
             div()
                 .flex_none()
                 .p(u(sp::MD))
                 .rounded(u(radius::LG))
                 .bg(p.primary)
-                .child(img(logo()).size(u(56.)))
+                .child(img(logo()).size(u(72.)))
         };
-        let langs = [(crate::i18n::Lang::Pt, "Português"), (crate::i18n::Lang::En, "English")].map(|(lang, name)| {
-            seg_btn(name, name, self.lang == lang, p, cx)
+        let langs = [(Lang::Pt, "Português"), (Lang::En, "English")].map(|(lang, name)| {
+            let on = self.lang == lang;
+            btn(name, Kind::Ghost, p, cx)
+                .accessibility_label(name)
+                .toggled(on)
+                .w(u(112.))
+                .text_color(if on { p.fg } else { p.muted })
+                .when(on, |b| b.bg(p.sel))
+                .child(div().text_size(u(font::MD)).font_weight(FontWeight::MEDIUM).child(name))
                 .on_click(cx.listener(move |v, _, window, cx| v.set_lang(lang, window, cx)))
         });
         div()
             .flex()
             .flex_col()
             .items_center()
+            .min_h_full()
+            .pb(u(sp::XXL))
             .text_center()
-            .child(mark)
             .child(
                 div()
-                    .mt(u(sp::XL))
-                    .text_size(u(font::XL))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t(K::ObWelcomeTitle)),
+                    .flex_1()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(u(sp::XXL))
+                    .py(u(sp::XXL))
+                    .child(mark)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(u(sp::MD))
+                            .child(title(self.t(K::ObWelcomeTitle)))
+                            .child(div().line_height(u(17.)).text_color(p.muted).child(self.paired(K::ObWelcomeText))),
+                    )
+                    .child(
+                        seg("ob-lang", self.t(K::Language), p)
+                            .gap(u(sp::XS))
+                            .p(u(sp::XS))
+                            .bg(p.panel)
+                            .children(langs),
+                    ),
             )
-            .child(div().mt(u(sp::SM)).text_color(p.muted).child(self.t(K::ObWelcomeText)))
-            .child(
-                div()
-                    .mt(u(sp::XL))
-                    .child(seg("ob-lang", self.t(K::Language), p).children(langs)),
-            )
-            .child(small(self.t(K::SetLegal), p.muted).mt(u(sp::XL)))
+            .child(small(self.t(K::SetLegal), p.muted))
             .into_any_element()
     }
 
     fn render_onboarding_emulator(&self, ob: &Onboarding, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.t(K::ObEmuTitle);
+        let heading = self.t(K::ObEmuTitle);
         let mut col = div()
             .flex()
             .flex_col()
-            .child(div().text_size(u(font::XL)).font_weight(FontWeight::SEMIBOLD).child(title.clone()))
-            .child(div().mt(u(sp::SM)).text_color(p.muted).child(self.t(K::ObEmuText)));
-        if ob.emus.is_empty() {
-            col = col.child(
+            .gap(u(dim::ICON_LG))
+            .pt(u(56.))
+            .pb(u(sp::XXL))
+            .child(
                 div()
-                    .mt(u(sp::XL))
-                    .flex()
-                    .items_center()
-                    .gap(u(sp::MD))
-                    .text_color(p.muted)
-                    .child(spinner(14., cx))
-                    .child(self.t(K::ObEmuScanning)),
-            );
-        } else {
-            let rows = ob.emus.iter().map(|f| self.render_onboarding_emu_row(f, p, cx));
-            col = col.child(
-                div()
-                    .id("ob-emus")
-                    .role(Role::RadioGroup)
-                    .aria_label(title)
-                    .mt(u(sp::XL))
                     .flex()
                     .flex_col()
-                    .gap(u(sp::SM))
-                    .children(rows),
+                    .gap(u(sp::MD))
+                    .child(title(heading.clone()))
+                    .child(div().line_height(u(18.)).text_color(p.muted).child(self.t(K::ObEmuText))),
             );
-            if let Some(f) = ob.pick.and_then(|k| ob.emus.iter().find(|e| e.kind == k)) {
-                let name = i18n::emu_name(f.kind);
-                let hint = if f.dir.is_none() {
-                    Some(i18n::t(self.lang, name, K::NoEdenHint, &[("path", &i18n::emu_hint(f.kind))]))
-                } else if f.games == Some(0) {
-                    Some(i18n::t(self.lang, name, K::NoGames, &[]))
-                } else {
-                    None
-                };
-                if let Some(hint) = hint {
-                    col = col.child(div().mt(u(sp::MD)).text_size(u(font::MD)).text_color(p.muted).child(hint));
-                }
+        if ob.emus.is_empty() {
+            return col
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(u(sp::MD))
+                        .text_color(p.muted)
+                        .child(spinner(14., cx))
+                        .child(self.t(K::ObEmuScanning)),
+                )
+                .into_any_element();
+        }
+        let cards = ob.emus.iter().map(|f| self.render_onboarding_emu_card(f, p, cx));
+        col = col.child(
+            div()
+                .id("ob-emus")
+                .role(Role::RadioGroup)
+                .aria_label(heading)
+                .flex()
+                .flex_wrap()
+                .gap(u(17.))
+                .children(cards),
+        );
+        if let Some(f) = ob.pick.and_then(|k| ob.emus.iter().find(|e| e.kind == k)) {
+            let name = i18n::emu_name(f.kind);
+            let hint = if f.dir.is_none() {
+                Some(i18n::t(self.lang, name, K::NoEdenHint, &[("path", &i18n::emu_hint(f.kind))]))
+            } else if f.games == Some(0) {
+                Some(i18n::t(self.lang, name, K::NoGames, &[]))
+            } else {
+                None
+            };
+            if let Some(hint) = hint {
+                col = col.child(div().text_size(u(font::MD)).text_color(p.muted).child(hint));
             }
         }
-        col.into_any_element()
+        col.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(u(sp::MD))
+                .text_color(p.muted)
+                .child(icon(Ico::Info).size(u(dim::ICON_MD)))
+                .child(small(self.t(K::ObEmuLater), p.muted).flex_1().min_w_0()),
+        )
+        .into_any_element()
     }
 
-    fn render_onboarding_emu_row(&self, f: &Found, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
+    fn render_onboarding_emu_card(&self, f: &Found, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         let kind = f.kind;
         let name = i18n::emu_name(kind);
         let on = self.onboarding.as_ref().and_then(|o| o.pick) == Some(kind);
-        let has_dir = f.dir.is_some();
-        let path_text = f.dir.clone().unwrap_or_else(|| self.t(K::NotFound));
         let count: AnyElement = match f.games {
-            Some(n) => badge(i18n::t(self.lang, name, K::ObGames, &[("n", &n.to_string())]), Tone::Plain, p)
-                .into_any_element(),
-            None if has_dir => spinner(12., cx).into_any_element(),
-            None => badge(self.t(K::NotFound), Tone::Plain, p).into_any_element(),
+            Some(n) => div().child(self.count_text(n, None, K::Games1, K::GamesN)).into_any_element(),
+            None if f.dir.is_some() => spinner(12., cx).into_any_element(),
+            None => div().child(self.t(K::NotFound)).into_any_element(),
         };
-        let change = if has_dir {
-            i18n::t(self.lang, name, K::Change, &[])
-        } else {
-            i18n::t(self.lang, name, K::PickEden, &[])
-        };
+        let path = f.dir.clone().map(|dir| {
+            div()
+                .id(("ob-path", kind as usize))
+                .w_full()
+                .truncate()
+                .text_center()
+                .text_size(u(font::XS))
+                .line_height(u(sp::XL))
+                .text_color(p.muted)
+                .child(short_path(&dir))
+                .tooltip(tip(dir))
+        });
+        let change = self.t(if f.dir.is_some() { K::ObChange } else { K::ChooseFolder });
+        let focus = p.focus;
         div()
             .id(("ob-emu", kind as usize))
             .test_support()
@@ -385,16 +489,21 @@ impl View {
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
             .tab_index(0)
             .flex()
+            .flex_col()
+            .flex_1()
             .items_center()
+            .justify_center()
             .gap(u(sp::MD))
+            .line_height(relative(1.2))
+            .min_w(u(180.))
+            .min_h(u(224.))
             .px(u(sp::LG))
-            .py(u(sp::MD))
-            .rounded(u(radius::MD))
+            .rounded(u(radius::LG))
             .border_1()
             .border_color(if on { p.fg } else { p.border })
-            .when(on, |d| d.bg(p.sel))
+            .bg(if on { p.sel } else { p.panel })
             .cursor_pointer()
-            .focus_visible(|s| s.border_color(p.focus))
+            .focus_visible(move |s| s.border_color(focus))
             .on_click(cx.listener(move |v, _, _, cx| v.pick_emu(kind, cx)))
             .child(
                 div()
@@ -402,38 +511,31 @@ impl View {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(u(18.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if on { p.fg } else { p.muted })
-                    .when(on, |d| d.child(icon(Ico::Check).size(u(dim::ICON_SM)).text_color(p.fg))),
+                    .size(u(56.))
+                    .rounded(u(radius::LG))
+                    .bg(p.badge)
+                    .text_size(u(font::XL))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(name.chars().take(1).collect::<String>()),
             )
+            .child(div().text_size(u(font::LG)).font_weight(FontWeight::SEMIBOLD).child(name))
+            .child(div().text_size(u(font::MD)).text_color(p.muted).child(count))
+            .child(div().w_full().h(u(sp::XL)).children(path))
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(u(sp::XXS))
+                btn(("ob-change", kind as usize), Kind::Ghost, p, cx)
+                    .w(u(144.))
+                    .h(u(dim::ICON_BTN))
+                    .accessibility_label(change.clone())
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(u(sp::SM))
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
-                            .child(count),
+                            .gap(u(sp::MD))
+                            .text_color(p.fg_soft)
+                            .font_weight(FontWeight::NORMAL)
+                            .child(icon(Ico::Folder).size(u(dim::ICON_SM)).text_color(p.muted))
+                            .child(change),
                     )
-                    .child(
-                        small(path_text.clone(), p.muted)
-                            .id(("ob-path", kind as usize))
-                            .min_w_0()
-                            .truncate()
-                            .tooltip(tip(path_text)),
-                    ),
-            )
-            .child(
-                btn(("ob-change", kind as usize), Kind::Link, p, cx)
-                    .label(change)
                     .on_click(cx.listener(move |v, _, window, cx| {
                         v.pick_emu(kind, cx);
                         v.change_dir(kind, window, cx);
@@ -445,46 +547,83 @@ impl View {
     fn render_onboarding_ready(&self, ob: &Onboarding, p: &Pal) -> AnyElement {
         let emu = ob.pick.unwrap_or_default();
         let name = i18n::emu_name(emu);
-        let tip = |n, head: K, text: String| {
+        let games = ob.emus.iter().find(|e| e.kind == emu).and_then(|e| e.games);
+        let set = games.map(|n| i18n::t(self.lang, name, K::ObSet, &[("n", &n.to_string())]));
+        let card = |i: Ico, head: K, text: K| {
             div()
                 .flex()
-                .items_start()
-                .gap(u(sp::LG))
-                .child(step_number(n, p))
+                .items_center()
+                .gap(u(sp::XL))
+                .p(u(sp::XL - 1.))
+                .rounded(u(radius::LG))
+                .bg(p.panel)
+                .border_1()
+                .border_color(p.border)
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .size(u(dim::CONTROL_LG))
+                        .rounded(u(radius::MD))
+                        .bg(p.badge)
+                        .child(icon(i).size(u(dim::ICON_XL))),
+                )
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(u(sp::XS))
+                        .line_height(relative(1.25))
                         .child(div().font_weight(FontWeight::SEMIBOLD).child(self.t(head)))
-                        .child(div().text_color(p.muted).child(text)),
+                        .child(
+                            div()
+                                .text_size(u(font::MD))
+                                .text_color(p.muted)
+                                .child(self.bilingual(|lang| i18n::t(lang, name, text, &[]))),
+                        ),
                 )
-        };
-        let g3b = if emu == Emu::Ryujinx {
-            i18n::t(self.lang, name, K::Ob3bRyu, &[])
-        } else {
-            i18n::t(self.lang, name, K::Ob3b, &[])
         };
         div()
             .flex()
             .flex_col()
+            .gap(u(sp::X3))
+            .py(u(56.))
             .child(
                 div()
-                    .text_size(u(font::XL))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.t(K::ObReadyTitle)),
-            )
-            .child(
-                div()
-                    .mt(u(sp::XL))
                     .flex()
                     .flex_col()
-                    .gap(u(sp::LG))
-                    .child(tip(1, K::Ob1t, i18n::t(self.lang, name, K::Ob1b, &[])))
-                    .child(tip(2, K::Ob2t, self.t(K::Ob2b)))
-                    .child(tip(3, K::Ob3t, g3b))
-                    .child(tip(4, K::Ob4t, self.t(K::Ob4b))),
+                    .gap(u(sp::MD))
+                    .child(title(self.t(K::ObReadyTitle)))
+                    .children(set.map(|s| div().line_height(u(18.)).text_color(p.muted).child(s))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(u(sp::MD))
+                    .child(card(Ico::Gamepad, K::Ob1t, K::Ob1b))
+                    .child(card(Ico::Update, K::Ob2t, K::Ob2b))
+                    .child(card(Ico::Toggle, K::Ob3t, K::Ob3b))
+                    .child(card(Ico::Nsz, K::Ob4t, K::Ob4b)),
             )
             .into_any_element()
+    }
+}
+
+fn title(text: String) -> gpui_kit::Div {
+    div().text_size(u(font::XXL)).line_height(relative(1.2)).font_weight(FontWeight::SEMIBOLD).child(text)
+}
+
+fn short_path(path: &str) -> String {
+    const SEPS: [char; 2] = ['/', '\\'];
+    let trimmed = path.trim_end_matches(SEPS);
+    match trimmed.rmatch_indices(SEPS).nth(1) {
+        Some((i, _)) if i > 0 => format!("…{}", &trimmed[i..]),
+        _ => path.to_string(),
     }
 }
 
@@ -530,6 +669,7 @@ mod window_tests {
         cx.update_window(window, |_, window, cx| {
             view.update(cx, |v, cx| {
                 v.set_zoom(2., cx);
+                v.tab = Tab::Settings;
                 let ob = v.onboarding.as_mut().expect("assistente aberto");
                 ob.emus = vec![
                     Found { kind: Emu::Eden, dir: Some("C:\\emu\\eden".into()), games: Some(3) },
@@ -571,9 +711,12 @@ mod window_tests {
             // yuzu não tem pasta: "Continuar" não avança
             window.click("ob-next", cx);
             assert_eq!(step(cx), Some(Step::Emulator));
-            // escolher o Eden (com pasta) libera o botão
+            view.update(cx, |v, cx| v.set_zoom(1., cx));
+            window.render_frame(cx);
             window.click(("ob-emu", Emu::Eden as usize), cx);
             assert_eq!(view.read(cx).onboarding.as_ref().unwrap().pick, Some(Emu::Eden));
+            view.update(cx, |v, cx| v.set_zoom(2., cx));
+            window.render_frame(cx);
             window.click("ob-next", cx);
         })
         .unwrap();
@@ -584,8 +727,16 @@ mod window_tests {
             assert!(next_is_visible(window), "Ready");
             window.click("ob-next", cx);
             assert_eq!(step(cx), None);
+            assert_eq!(view.read(cx).tab, Tab::Mods);
             assert!(view.read(cx).prefs.guide_seen);
         })
         .unwrap();
+    }
+
+    #[test]
+    fn short_path_keeps_the_last_two_components() {
+        assert_eq!(short_path("C:\\Users\\a\\Roaming\\eden"), "…\\Roaming\\eden");
+        assert_eq!(short_path("/home/a/.local/share/eden/"), "…/share/eden");
+        assert_eq!(short_path("/eden"), "/eden");
     }
 }

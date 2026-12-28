@@ -6,6 +6,8 @@ pub(crate) mod dialogs;
 #[cfg(feature = "gallery")]
 pub(crate) mod gallery;
 pub(crate) mod gb;
+pub(crate) mod guide;
+pub(crate) mod home;
 pub(crate) mod images;
 pub(crate) mod model;
 pub(crate) mod mods;
@@ -18,17 +20,19 @@ pub(crate) mod theme;
 pub(crate) mod widgets;
 
 use std::future::Future;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use futures::StreamExt as _;
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Theme};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, AsyncWindowContext, Context, Entity, FontWeight, InteractiveElement as _,
-    IntoElement, KeyBinding, ParentElement as _, PromptButton, PromptLevel, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, div, px, relative,
+    Anchor, AnyElement, App, AppContext as _, AsyncWindowContext, Context, ElementId, Entity, FontWeight, InteractiveElement as _,
+    IntoElement, KeyBinding, ParentElement as _, PromptButton, PromptLevel, Render, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window, div, img, relative,
 };
 
 use crate::app::{AppHandle, Event};
@@ -40,7 +44,7 @@ use crate::{rt, trace};
 
 use images::Thumbs;
 use theme::{Pal, dim, font, radius, sp, u};
-use widgets::{BtnExt as _, Ico, Kind, btn, icon, panel, progress_track, seg, seg_btn, small, spinner, tip};
+use widgets::{BtnExt as _, Ico, Kind, btn, icon, logo, panel, progress_track, spinner};
 
 gpui_kit::actions!(app, [ZoomIn, ZoomOut, ZoomReset]);
 
@@ -48,6 +52,30 @@ gpui_kit::actions!(app, [ZoomIn, ZoomOut, ZoomReset]);
 pub(crate) enum Tab {
     Mods,
     Nsz,
+    Guide,
+    Settings,
+}
+
+pub(crate) type Pick = Rc<dyn Fn(&mut View, &mut Window, &mut Context<View>)>;
+pub(crate) type MenuItem = (String, bool, Pick);
+
+pub(crate) fn menu_items(menu: PopupMenu, items: &[MenuItem], view: &WeakEntity<View>) -> PopupMenu {
+    items.iter().fold(menu, |menu, (label, on, pick)| {
+        let (pick, view) = (pick.clone(), view.clone());
+        menu.item(PopupMenuItem::new(label.clone()).checked(*on).on_click(move |_, window, cx| {
+            let (pick, view) = (pick.clone(), view.clone());
+            window.defer(cx, move |window, cx| {
+                view.update(cx, |v, cx| pick(v, window, cx)).ok();
+            });
+        }))
+    })
+}
+
+pub(crate) fn menu_btn(id: impl Into<ElementId>, label: String, p: &Pal, cx: &App) -> Button {
+    btn(id, Kind::Outline, p, cx)
+        .accessibility_label(label.clone())
+        .child(div().flex_1().min_w_0().truncate().text_size(u(font::MD)).child(label))
+        .child(icon(Ico::Down).size(u(dim::ICON_MD)).ml(u(sp::XS)).text_color(p.muted))
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -71,6 +99,8 @@ pub(crate) struct View {
     pub(crate) mica_ok: bool,
     pub(crate) zoom: f32,
     pub(crate) tab: Tab,
+    pub(crate) guide_section: usize,
+    pub(crate) guide_scroll: ScrollHandle,
 
     pub(crate) emu: Emu,
     /// Pasta de dados do emulador atual; `None` = não encontrada.
@@ -247,6 +277,8 @@ impl View {
             mica_ok: theme::mica_available(),
             zoom: 1.,
             tab: Tab::Mods,
+            guide_section: 0,
+            guide_scroll: ScrollHandle::default(),
             emu: Emu::default(),
             emu_dir: None,
             emu_ready: false,
@@ -300,6 +332,30 @@ impl View {
 
     pub(crate) fn tv(&self, k: K, vars: &[(&str, &str)]) -> String {
         i18n::t(self.lang, self.emu_name(), k, vars)
+    }
+
+    // As duas traduções ocupam a mesma célula. A maior define a altura na largura e no zoom atuais.
+    fn bilingual(&self, text: impl Fn(Lang) -> String) -> gpui_kit::Div {
+        let other = if self.lang == Lang::Pt { Lang::En } else { Lang::Pt };
+        let cell = || div().col_start(1).row_start(1).min_w_0();
+        div()
+            .grid()
+            .grid_cols(1)
+            .child(cell().invisible().child(text(other)))
+            .child(cell().child(text(self.lang)))
+    }
+
+    fn paired(&self, k: K) -> gpui_kit::Div {
+        self.bilingual(|lang| i18n::t(lang, self.emu_name(), k, &[]))
+    }
+
+    pub(crate) fn count_text(&self, n: usize, zero: Option<K>, one: K, many: K) -> String {
+        let k = match (n, zero) {
+            (0, Some(zero)) => zero,
+            (1, _) => one,
+            _ => many,
+        };
+        self.tv(k, &[("n", &n.to_string())])
     }
 
     pub(crate) fn error_text(&self) -> Option<String> {
@@ -369,20 +425,158 @@ impl View {
 
     // ------------------------------------------------------------ desenho
 
-    fn rail_btn(&self, id: &'static str, i: Ico, label: String, on: bool, p: &Pal, cx: &App) -> Button {
+    pub(crate) fn select(
+        &self,
+        id: impl Into<ElementId>,
+        label: String,
+        items: Vec<MenuItem>,
+        width: f32,
+        p: &Pal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let view = cx.weak_entity();
+        menu_btn(id, label.clone(), p, cx)
+            .w(u(width))
+            .px(u(sp::MD))
+            .tooltip(label)
+            .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| menu_items(menu, &items, &view))
+            .into_any_element()
+    }
+
+    fn rail_btn(&self, id: &'static str, i: AnyElement, label: String, on: bool, p: &Pal, cx: &App) -> Button {
         btn(id, Kind::Icon, p, cx)
-            .icon(icon(i))
-            .size(u(dim::RAIL_BTN))
-            .rounded(px(radius::MD * self.zoom))
-            .tooltip(label.clone())
-            .accessibility_label(label)
+            .w(u(dim::NAV_W))
+            .h(u(dim::NAV_H))
+            .px(u(0.))
+            .accessibility_label(label.clone())
             .aria_selected(on)
             .when(on, |b| b.bg(p.sel).text_color(p.fg))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(u(sp::XS))
+                    .text_size(u(font::XS))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(i)
+                    .child(label),
+            )
     }
 
     fn render_rail(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         let no_emu = self.emu_dir.is_none();
         let refresh_tip = self.t(if self.loading_catalog { K::Refreshing } else { K::RefreshCatalog });
+        let ico = |i| icon(i).size(u(dim::ICON_NAV)).into_any_element();
+        let mark = if p.dark {
+            div().child(img(logo()).size(u(dim::LOGO)))
+        } else {
+            div().p(u(sp::XS)).rounded(u(radius::MD)).bg(p.primary).child(img(logo()).size(u(dim::ICON_LG)))
+        };
+        let slot = || div().relative().flex().flex_none().justify_center().py(u(sp::XXS)).w_full();
+        let updates = self.mods.updates.len();
+        let refresh_icon = if self.loading_catalog {
+            spinner(dim::ICON_NAV, cx).icon(icon(Ico::Refresh)).into_any_element()
+        } else {
+            ico(Ico::Refresh)
+        };
+        let home = self.t(K::Home);
+        let top = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .items_center()
+            .gap(u(sp::XS))
+            .child(
+                btn("logo", Kind::Icon, p, cx)
+                    .size(u(dim::LOGO))
+                    .px(u(0.))
+                    .rounded_full()
+                    .tooltip(home.clone())
+                    .accessibility_label(home)
+                    .child(mark)
+                    .on_click(cx.listener(|v, _, _, cx| {
+                        v.tab = Tab::Mods;
+                        v.mods.selected = None;
+                        v.mods_changed(cx);
+                    })),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .h(u(dim::ICON_XL))
+                    .child(div().w(u(dim::CONTROL)).h(u(1.)).bg(p.border)),
+            )
+            .child(
+                slot()
+                    .child(
+                        self.rail_btn("tab-mods", ico(Ico::Mods), self.t(K::TabMods), self.tab == Tab::Mods, p, cx)
+                            .on_click(cx.listener(|v, _, _, cx| {
+                                v.tab = Tab::Mods;
+                                cx.notify();
+                            })),
+                    )
+                    .when(updates > 0, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .top(u(sp::MD - sp::XXS))
+                                .right(u(sp::MD + sp::XXS))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .min_w(u(dim::ICON))
+                                .h(u(dim::ICON))
+                                .rounded_full()
+                                .bg(p.warn_fg)
+                                .text_color(p.on_primary)
+                                .text_size(u(font::XS))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(updates.to_string()),
+                        )
+                    }),
+            )
+            .child(
+                slot().child(
+                    self.rail_btn("tab-nsz", ico(Ico::Nsz), self.t(K::Compress), self.tab == Tab::Nsz, p, cx)
+                        .off(no_emu)
+                        .on_click(cx.listener(|v, _, window, cx| v.show_nsz(None, window, cx))),
+                ),
+            );
+        let bottom = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .items_center()
+            .gap(u(sp::XS))
+            .child(
+                slot().child(
+                    self.rail_btn("refresh", refresh_icon, self.t(K::UpdateMod), false, p, cx)
+                        .tooltip(refresh_tip)
+                        .off(self.busy || no_emu)
+                        .on_click(cx.listener(|v, _, window, cx| v.load_catalog(true, window, cx))),
+                ),
+            )
+            .child(
+                slot().child(
+                    self.rail_btn("nav-guide", ico(Ico::Help), self.t(K::GuideOpen), self.tab == Tab::Guide, p, cx)
+                        .on_click(cx.listener(|v, _, _, cx| v.open_guide(cx))),
+                ),
+            )
+            .child(
+                slot().child(
+                    self.rail_btn(
+                        "nav-settings",
+                        ico(Ico::Settings),
+                        self.t(K::NavSettings),
+                        self.tab == Tab::Settings,
+                        p,
+                        cx,
+                    )
+                    .on_click(cx.listener(|v, _, window, cx| v.open_settings(window, cx))),
+                ),
+            );
         div()
             .id("rail")
             .role(Role::Navigation)
@@ -391,85 +585,19 @@ impl View {
             .flex_col()
             .flex_none()
             .items_center()
-            .gap(u(sp::SM))
+            .justify_between()
             .w(u(dim::RAIL))
             .h_full()
+            .overflow_y_scroll()
             .py(u(sp::LG))
             .border_r_1()
             .border_color(p.border)
-            .child(div().mb(u(sp::MD)).child(self.render_logo_menu(p, cx)))
-            .child(
-                self.rail_btn("tab-mods", Ico::Mods, self.t(K::TabMods), self.tab == Tab::Mods, p, cx).on_click(
-                    cx.listener(|v, _, _, cx| {
-                        v.tab = Tab::Mods;
-                        cx.notify();
-                    }),
-                ),
-            )
-            .child(
-                self.rail_btn("tab-nsz", Ico::Nsz, self.t(K::TabNsz), self.tab == Tab::Nsz, p, cx)
-                    .off(no_emu)
-                    .on_click(cx.listener(|v, _, window, cx| v.show_nsz(None, window, cx))),
-            )
-            .child(div().flex_1())
-            .child(
-                self.rail_btn("refresh", Ico::Refresh, refresh_tip, false, p, cx)
-                    .when(self.loading_catalog, |b| b.icon(spinner(16., cx).icon(icon(Ico::Refresh))))
-                    .off(self.busy || no_emu)
-                    .on_click(cx.listener(|v, _, window, cx| v.load_catalog(true, window, cx))),
-            )
+            .child(top)
+            .child(bottom)
             .into_any_element()
     }
 
-    /// "Catálogo de 25/12/2026", ou `None` sem catálogo.
-    pub(crate) fn catalog_date(&self) -> Option<String> {
-        let c = self.catalog.as_ref()?;
-        Some(self.tv(K::CatalogFrom, &[("date", &model::date(c.fetched_at as i64, self.lang))]))
-    }
-
-    fn render_topbar(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
-        let title = self.t(if self.tab == Tab::Nsz { K::TabNsz } else { K::TabMods });
-        let dir = self.emu_dir.clone().unwrap_or_else(|| self.t(K::NotFound));
-        let emus = [Emu::Eden, Emu::Yuzu, Emu::Ryujinx].map(|k| {
-            let name = i18n::emu_name(k);
-            seg_btn(name, name, self.emu == k, p, cx).off(self.busy).on_click(cx.listener(move |v, _, window, cx| {
-                if v.emu != k {
-                    v.switch_emu(k, window, cx);
-                }
-            }))
-        });
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(u(sp::LG))
-            .h(u(52.))
-            .px(u(sp::XXL))
-            .border_b_1()
-            .border_color(p.border)
-            .child(div().flex_none().text_size(u(font::LG)).font_weight(FontWeight::SEMIBOLD).child(title))
-            .child(seg("emus", self.t(K::Emulator), p).children(emus))
-            .child(div().flex_1())
-            .children(self.catalog_date().map(|s| small(s, p.muted).flex_none()))
-            .child(
-                div()
-                    .id("emu-dir")
-                    .max_w(relative(0.34))
-                    .truncate()
-                    .text_size(u(font::SM))
-                    .text_color(p.muted)
-                    .child(self.tv(K::EdenLabel, &[("path", &dir)]))
-                    .tooltip(tip(dir)),
-            )
-            .child(
-                btn("change-dir", Kind::Link, p, cx)
-                    .label(self.t(K::Change))
-                    .on_click(cx.listener(|v, _, window, cx| v.change_dir(v.emu, window, cx))),
-            )
-            .into_any_element()
-    }
-
-    fn render_no_emu(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_no_emu(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex_1()
             .flex()
@@ -549,7 +677,7 @@ impl View {
                 div()
                     .flex()
                     .justify_between()
-                    .mb(u(sp::SM))
+                    .mb(u(sp::MD))
                     .text_size(u(font::SM))
                     .child(label)
                     .child(div().text_color(p.muted).child(text)),
@@ -609,12 +737,13 @@ impl Render for View {
         } else {
             let body = if !self.emu_ready {
                 div().flex_1().into_any_element()
-            } else if self.emu_dir.is_none() {
-                self.render_no_emu(&p, cx)
-            } else if self.tab == Tab::Nsz {
-                self.render_nsz(&p, cx)
             } else {
-                self.render_mods(&p, window, cx)
+                match self.tab {
+                    Tab::Settings => self.render_settings(&p, window, cx),
+                    Tab::Guide => self.render_guide(&p, window, cx),
+                    Tab::Nsz if self.emu_dir.is_some() => self.render_nsz(&p, cx),
+                    _ => self.render_mods(&p, window, cx),
+                }
             };
             div()
                 .flex()
@@ -622,18 +751,10 @@ impl Render for View {
                 .min_w_0()
                 .min_h_0()
                 .child(self.render_rail(&p, cx))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .min_h_0()
-                        .child(self.render_topbar(&p, cx))
-                        .child(body),
-                )
+                .child(div().flex().flex_col().flex_1().min_w_0().min_h_0().child(body))
                 .into_any_element()
         };
+        let drawer = self.render_drawer(&p, window, cx);
         div()
             .relative()
             .flex()
@@ -643,6 +764,7 @@ impl Render for View {
             .text_size(u(font::BASE))
             .line_height(relative(1.45))
             .child(content)
+            .children(drawer)
             .children(self.render_toasts(&p, cx))
     }
 }

@@ -17,20 +17,22 @@ The old name survives only for compatibility with installed copies: the bundle `
 | `src/prefs.rs` | `UiPrefs` in `prefs.json`, storage sizes, clear cache, remove NSZ tools |
 | `src/i18n.rs` | `dict!` macro generating `K`, `PT`, `EN`; `t()`, `tr_err`/`ERR_EN`, `Lang`, `initial_lang`, `emu_hint` |
 | `src/http.rs` | `reqwest` client for `img()` (same user agent as the backend, no cache layer) |
-| `src/ui/mod.rs` | `View` (single UI state entity), rail, top bar, toasts, event loop, zoom, `back`/`block` helpers |
+| `src/ui/mod.rs` | `View` (single UI state entity), rail, game library (emulator selector and list), menus, toasts, event loop, zoom, `back`/`block` helpers |
 | `src/ui/model.rs` | Pure UI functions and their tests: formatting, URLs, repo filters, GameBanana, NSZ groups |
 | `src/ui/theme.rs` | `Pal` light/dark, design tokens (`font`, `sp`, `radius`, `dim`), Mica, fonts, `u()` rems, `apply`, zoom, contrast test |
-| `src/ui/widgets.rs` | `btn`, `seg`, `search_box`, `text_box`, `check`, `radio`, `badge`, `count`, `tag`, `stat`, `flag`, `panel`, `panel_slice`, `notice`, `progress_track`, `avatar`, `empty_state`, `step_number`, icons, tooltip helpers |
+| `src/ui/widgets.rs` | `btn`, `btn_lg`, `chip`, `tab`, `switch`, `nav_item`, `setting_row`, `callout`, `seg`, `search_box`, `text_box`, `check`, `radio`, `badge`, `count`, `stat`, `flag`, `panel`, `panel_slice`, `notice`, `progress_track`, `avatar`, `step_number`, Phosphor icons, tooltip helpers |
 | `src/ui/images.rs` | `Thumbs`: bounded thumbnail `ImageCache` (128 entries), cleared on game change |
-| `src/ui/mods.rs` | Mods tab: emulator, catalog, games, virtual detail list, repository, install/enable/remove, Play |
-| `src/ui/gb.rs` | GameBanana view: loading per game, filters, categories, ranking, cards |
-| `src/ui/dialogs.rs` | Logo menu and modals (Choose, Save, Remove, GbMod, Dependencies, Update), shared dialog pieces |
-| `src/ui/saves.rs` | Save backups dialog |
-| `src/ui/profiles.rs` | Mod profiles: bar in the Installed panel and dialog |
-| `src/ui/onboarding.rs` | First-run wizard (Welcome, Emulator, Ready); reopened by "Guide" in the logo menu. Scans all three emulators read-only (`app::count_games`) |
+| `src/ui/mods.rs` | Mods screen: catalog, game header, Installed/Repository/GameBanana tabs, virtual list, Smash dependencies, install/enable/remove/update, Play |
+| `src/ui/gb.rs` | GameBanana tab: loading per game, filters, categories, ranking, cards |
+| `src/ui/dialogs.rs` | Modals (Choose, Save, Remove, Update, Profiles), side drawers (mod details, Saves), shared dialog pieces |
+| `src/ui/saves.rs` | Save backups drawer |
+| `src/ui/profiles.rs` | Mod profiles: menu on the Installed tab and dialog |
+| `src/ui/onboarding.rs` | First-run wizard (Welcome, Emulator, How it works); replayed from the Guide page. Scans all three emulators read-only (`app::count_games`) |
 | `src/ui/gallery.rs` | Dev-only component gallery behind `--features gallery`, opened as a second window "Design system" |
-| `src/ui/settings.rs` | Settings modal sections |
-| `src/ui/nsz.rs` | NSZ tab: game files, compression, verification, log |
+| `src/ui/settings.rs` | Settings page and the layout shared with Guide |
+| `src/ui/home.rs` | Home: available updates and game cards |
+| `src/ui/guide.rs` | Guide page |
+| `src/ui/nsz.rs` | NSZ page: game files, compression, verification, log |
 | `DESIGN.md` | Design system reference: principles, color table, type, spacing, components, states, accessibility, copy |
 | `src/emu.rs` | Emulator detection, data folders, game list |
 | `src/catalog.rs` | Mod catalogs (official, TheBoy181, Wiki), cache, covers. Defines `UA` and `HTTP`/`HTTP_JSON` |
@@ -43,7 +45,7 @@ The old name survives only for compatibility with installed copies: the bundle `
 | `src/nsz.rs` | NSZ tool download and runs (`Event::Nsz*`) |
 | `src/update.rs` | `PUBKEY`/`ENDPOINT`, check, download, minisign `verify`, per-install replace; ignored `verify_release_file` test |
 | `src/trace.rs` | Diagnostic marks and stderr logger, only with `--features trace`; `mark()` is a no-op otherwise |
-| `assets/` | `logo.png` and Geist fonts (`assets/fonts/`) |
+| `assets/` | `logo.png`, `logo-light.png` and Inter fonts (`assets/fonts/`, subset to Latin) |
 | `icons/` | App icons for packaging and the Linux window icon |
 | `.github/workflows/build.yml` | Test, package, sign, update tests, release on `v*` tags |
 | `.github/scripts/update_test.py` | Local signed-manifest update test used by CI |
@@ -71,16 +73,16 @@ Run `cargo test` after code changes. Shell is bash on Windows; use `powershell.e
 
 - **Backend errors are Portuguese strings** returned as `Result<_, String>`. Every user-visible error prefix needs a matching pair in `ERR_EN` in `src/i18n.rs`, or English users see Portuguese. `tr_err` replaces the first match, English only.
 - **UI strings go in both Portuguese and English** in the `dict!` block in `src/i18n.rs`. No hardcoded UI text. `t(lang, emu, k, vars)` fills `{name}` placeholders and `{emu}`.
-- **`View` is the only UI state entity.** Each `src/ui/*.rs` adds an `impl View`; `src/ui/mod.rs` owns the shared state, rail, top bar, toasts and zoom. Backend calls go through `back()` (async future) or `block()` (sync disk work) inside `cx.spawn_in(window, ...)` so disk and network stay off the UI thread.
+- **`View` is the only UI state entity.** Each `src/ui/*.rs` adds an `impl View`; `src/ui/mod.rs` owns the shared state, rail, game library, toasts and zoom. Backend calls go through `back()` (async future) or `block()` (sync disk work) inside `cx.spawn_in(window, ...)` so disk and network stay off the UI thread.
 - **Backend-to-UI events** go through `AppHandle::emit(Event::...)`; one receiver task reads them with `ready_chunks(256)` and notifies once. `GbMore` is accepted only when `request_id == gb_seq`, `tid` matches the open game and `all == prefs.gb_all`.
 - **All paths go through `app_dir(app, Dir::...)`** so portable mode works. Never call `dirs::*` directly for app data.
 - **HTTP**: send `User-Agent: catalog::UA`. Downloads go through `install::download` so `Event::Download` progress keeps working. `catalog::HTTP` has gzip off on purpose (downloads and Range reads need exact bytes); JSON APIs use `catalog::HTTP_JSON`, which negotiates gzip.
-- **Icons** come from `gpui_kit::assets::IconName`. Help, update and trash are inline SVG paths in `src/ui/widgets.rs` (taken from the old `ICON` strokes). The logo is `assets/logo.png` via `include_bytes!`.
+- **Icons** are Phosphor (MIT) SVG bodies inline in `src/ui/widgets.rs` (`Ico`, `ph!`). The logo is `assets/logo.png` via `include_bytes!`.
 - **No raw font, radius, spacing or color values in `src/ui`; add a token or a widget and show it in the gallery.** Tokens live in `theme::{font, sp, radius, dim}` and colors in `Pal` (see `DESIGN.md`); measurements use `u(n)` (`Rems`, `n / 14`), so the window zoom (`ctrl-=`, `ctrl--`, `ctrl-0`; `cmd` on macOS) scales everything. `Theme.font_size` is the window `rem`. Text contrast is covered by `ui::theme::tests::text_colors_meet_contrast`; do not lower its limits.
 - **Theme**: `Pal` holds the light and dark colors; `pal(dark, mica)` sets the alphas; with Mica the window background is transparent and `window.set_background_appearance` is updated. Mica is available on Windows build >= 22621 (`windows_version::OsVersion`). `tokens.background` stays transparent. `cx.observe_window_appearance` reapplies the theme when the system changes.
 - **`Dir::Cache` is not a private folder.** On Windows it is `%LOCALAPPDATA%\dev.edenmodhub.app`; `prefs::cache_items` lists only what the app owns (`catalog.json`, `covers/`) plus the legacy `EBWebView` folder; never `remove_dir_all` the whole directory.
 - **UI preferences** (`lang`, `mica`, `autoUpdate`, `guideSeen`, `gbAll`, `hideNsfw`, `fwOkDismissed`) live in `prefs.json` in `Dir::Config`, not in `settings.json`. Defaults: `mica`, `autoUpdate` and `hideNsfw` on; the rest off; `lang: None` follows the system locale (`pt*` -> Portuguese). Missing, invalid or partial files use defaults. Writes use `.tmp` + rename and report `"Falha ao salvar preferências: "` / `"Failed to save preferences: "`. Users upgrading from the old interface lose these once (old values were in browser local storage).
-- **The logo button** at the top of the rail opens the menu (Settings, Guide, Check for updates). Settings and Update are dialogs (`ModalKind`); Guide opens the full-window onboarding wizard (`onboarding.rs`, disabled while busy). Escape closes the wizard and marks `guideSeen`; "Skip" does the same. Escape/outside click on Choose/Save cancels the pending install.
+- **Navigation** is the left rail: logo (Home), Mods, Compress, Update (refreshes the catalog), Guide and Settings. Guide and Settings are pages (`Tab`); mod details and Saves are side drawers (`DrawerKind`); Choose, Save, Remove, Update and Profiles are dialogs (`ModalKind`). The Guide page replays the full-window onboarding wizard (`onboarding.rs`, disabled while busy). Escape closes the wizard and marks `guideSeen`; "Skip" does the same. Escape/outside click on Choose/Save cancels the pending install; Escape or an outside click closes a drawer.
 - **Thumbnails**: every `img(url)` uses `.image_cache(&self.thumbs)`; the cache keeps at most 128 entries and drops the least recently used with `cx.drop_image`.
 - Code comments are in Portuguese; the README and `AGENTS.md` are in English.
 - **Screenshots and README follow the UI.** Any change that alters what a screen looks like (layout, new tab or dialog, copy, window size) must refresh the affected `docs/screenshots/*.png` and the README text in the same PR. Capture in English at the default window size (1440x880 on Windows, 1100x720 elsewhere), with the user name masked as `user`, through the gpui-kit driver (`cargo run --features driver` with `GPUI_KIT_DRIVER=stdin`; commands such as `screenshot <path>`, `click`, `key`, `wait`; `GPUI_KIT_DRIVER_SIZE=` can fix a size). Uninstall anything installed for the shot and clear the scratch data afterwards.

@@ -18,20 +18,20 @@ A native Rust desktop app for Windows, Linux and macOS. No web view, no account.
 
 [Download](#download) · [Highlights](#highlights) · [Quick start](#quick-start) · [Screenshots](#screenshots) · [User guide](docs/USER_GUIDE.md) · [Design system](DESIGN.md)
 
-<img src="docs/screenshots/mods.png" alt="Eden Mod Manager showing installed mods with updates, mod profiles and repository mods for The Legend of Zelda" width="840">
+<img src="docs/screenshots/mods.png" alt="Eden Mod Manager showing the installed mods of The Legend of Zelda, with updates and on/off switches" width="840">
 
 </div>
 
 ## Highlights
 
-- **Every mod source in one list.** Official database, TheBoy181, Switch Mods Wiki Archive, PT-BR translation pack and GameBanana, with search and source switching at the top.
-- **Install and manage without opening a game.** Pick a game, install a mod (choosing a variant when offered), and enable, disable or remove it from the Installed list.
-- **Keep mods current.** Installed mods with a newer file at the source are marked. Update them one by one or all at once.
+- **Every mod source in one list.** Official database, TheBoy181, Switch Mods Wiki Archive, PT-BR translation pack and GameBanana, with search and source filters.
+- **Install and manage without opening a game.** Pick a game, install a mod (choosing a variant when offered), and turn it on, off or remove it from the Installed tab.
+- **Keep mods current.** Installed mods with a newer file at the source are marked. Update them one by one or all at once, from the game page or from Home.
 - **Mod profiles.** Save which mods are on and switch between sets in one click.
 - **Save backups.** Back up and restore the save of any game. The app never deletes a backup without asking.
-- **GameBanana built in.** Curated or all mods per game, category chips, featured filter, search, sorting and an adult-content filter on by default. Open a mod to read its details and uploads.
+- **GameBanana built in.** Curated or all mods per game, type filter, featured filter, search, sorting and an adult-content filter on by default. Open a mod to read its details in a side panel.
 - **Compression tools included (optional).** Compress NSP/XCI to NSZ and decompress NSZ/XCZ. Compressed games show an NSZ badge with a direct shortcut, and game updates found in your game folders are registered automatically.
-- **First-run onboarding.** Finds Eden, yuzu and Ryujinx data folders with their game counts, asks for your language and walks through installing a mod. Reopen it from the logo menu under **Guide**.
+- **First-run onboarding.** Finds Eden, yuzu and Ryujinx data folders with their game counts, asks for your language and walks through installing a mod. Replay it from the **Guide** page.
 - **Native and fast.** Rust and GPUI, no Node.js and no system web view. Light and dark themes, Mica on Windows 11, monochrome design system.
 
 ## Download
@@ -53,9 +53,9 @@ Get the latest build from the [Releases page](https://github.com/pendiego/Eden-M
 
 ## Quick start
 
-1. **Get set up once.** On first launch, the onboarding wizard asks for the interface language and looks for Eden, yuzu and Ryujinx data folders, showing how many games each one has. Pick your emulator, or use **Change…** if the folder is wrong. Reopen the wizard later from the logo menu under **Guide**.
-2. **Pick a game.** Choose one from the list on the left. Use **Change** at the top of the window to switch emulator or data folder at any time.
-3. **Install a mod.** Choose the Repository or GameBanana tab, select a mod and click **Install**. Pick a variant if the app offers one. Use **+** in the Installed panel to install your own `.zip`, `.7z` or `.rar` archive.
+1. **Get set up once.** The app is in Portuguese and English: it starts in Portuguese on a Portuguese system and in English otherwise, you can switch in the first-run wizard or in Settings, and pages keep the same layout in both. On first launch, the wizard looks for Eden, yuzu and Ryujinx data folders, showing how many games each one has. Pick your emulator, or change the folder if it is wrong. Replay the wizard later from the **Guide** page.
+2. **Pick a game.** Choose one from the list on the left, or from the cards on Home (the logo). The selector above the list switches emulator or data folder.
+3. **Install a mod.** Choose the Repository or GameBanana tab and click **Install** on a mod. Pick a variant if the app offers one. Use **Install from file** on the Installed tab for your own `.zip`, `.7z` or `.rar` archive.
 4. **Enable it in the emulator.** Enable the mod under *Configure game → Add-Ons*. Installed mods can be toggled from the app while the emulator is closed.
 
 ## Supported mods
@@ -81,16 +81,16 @@ Compress NSP/XCI files and decompress NSZ/XCZ files. Games stored in a compresse
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/gamebanana.png" alt="GameBanana browser with category, sort and adult content filters" width="100%"> | <img src="docs/screenshots/gamebanana-popup.png" alt="GameBanana mod details popup" width="100%"> |
-| <sub><b>GameBanana</b> · Community mods with filters and sorting</sub> | <sub><b>Mod details</b> · Description, screenshots, uploads and variants</sub> |
-| <img src="docs/screenshots/dependencies.png" alt="External dependencies guide for Smash Ultimate mods" width="100%"> | <img src="docs/screenshots/onboarding.png" alt="First-run onboarding showing detected emulator folders" width="100%"> |
-| <sub><b>Smash Ultimate dependencies</b> · Skyline and ARCropolis setup guide</sub> | <sub><b>Onboarding</b> · Language, detected emulators and game counts</sub> |
-| <img src="docs/screenshots/games.png" alt="Game list for the selected emulator" width="100%"> | <img src="docs/screenshots/nsz.png" alt="NSZ compression tab" width="100%"> |
-| <sub><b>Your games</b> · Base games with NSZ shortcuts</sub> | <sub><b>NSZ compressor</b> · Compress NSP/XCI and decompress NSZ/XCZ</sub> |
-| <img src="docs/screenshots/menu.png" alt="Logo menu with settings, guide and updates" width="100%"> | <img src="docs/screenshots/settings.png" alt="Settings window" width="100%"> |
-| <sub><b>App menu</b> · Guide, settings and updates</sub> | <sub><b>Settings</b> · Appearance, language, folders and updates</sub> |
-| <img src="docs/screenshots/saves.png" alt="Save backups of a game with restore buttons" width="100%"> | |
-| <sub><b>Saves</b> · Back up and restore a game's save</sub> | |
+| <img src="docs/screenshots/games.png" alt="Home with available updates and game cards" width="100%"> | <img src="docs/screenshots/repository.png" alt="Repository tab with source filters and install buttons" width="100%"> |
+| <sub><b>Home</b> · Available updates and all your games</sub> | <sub><b>Repository</b> · Community databases in one list</sub> |
+| <img src="docs/screenshots/gamebanana.png" alt="GameBanana tab with type, sort and adult content filters" width="100%"> | <img src="docs/screenshots/gamebanana-popup.png" alt="GameBanana mod details side panel" width="100%"> |
+| <sub><b>GameBanana</b> · Community mods with filters and sorting</sub> | <sub><b>Mod details</b> · Stats, description and install</sub> |
+| <img src="docs/screenshots/saves.png" alt="Save backups side panel with restore buttons" width="100%"> | <img src="docs/screenshots/dependencies.png" alt="Skyline and ARCropolis setup steps for Smash Ultimate" width="100%"> |
+| <sub><b>Saves</b> · Back up and restore a game's save</sub> | <sub><b>Smash Ultimate dependencies</b> · Skyline and ARCropolis setup</sub> |
+| <img src="docs/screenshots/nsz.png" alt="NSZ compression page" width="100%"> | <img src="docs/screenshots/settings.png" alt="Settings page" width="100%"> |
+| <sub><b>NSZ compressor</b> · Compress NSP/XCI and decompress NSZ/XCZ</sub> | <sub><b>Settings</b> · Language, emulator folders, catalog and tools</sub> |
+| <img src="docs/screenshots/guide.png" alt="Guide page with first steps and troubleshooting" width="100%"> | <img src="docs/screenshots/onboarding.png" alt="First-run onboarding showing detected emulator folders" width="100%"> |
+| <sub><b>Guide</b> · First steps and troubleshooting</sub> | <sub><b>Onboarding</b> · Detected emulators and game counts</sub> |
 
 ## Build from source
 

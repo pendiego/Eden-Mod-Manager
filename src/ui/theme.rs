@@ -13,24 +13,25 @@ pub(crate) mod font {
     /// Corpo de texto; é também o `rem` da janela.
     pub(crate) const BASE: f32 = 14.;
     pub(crate) const LG: f32 = 16.;
-    pub(crate) const XL: f32 = 22.;
+    pub(crate) const XL: f32 = 20.;
+    pub(crate) const XXL: f32 = 28.;
 }
 
 /// Espaços em pixels com zoom 1. Usar como `u(sp::MD)`.
 pub(crate) mod sp {
     pub(crate) const XXS: f32 = 2.;
     pub(crate) const XS: f32 = 4.;
-    pub(crate) const SM: f32 = 6.;
     pub(crate) const MD: f32 = 8.;
     pub(crate) const LG: f32 = 12.;
     pub(crate) const XL: f32 = 16.;
     pub(crate) const XXL: f32 = 20.;
-    pub(crate) const PAGE: f32 = 28.;
+    pub(crate) const X3: f32 = 24.;
+    pub(crate) const PAGE: f32 = 32.;
 }
 
 /// Raios de canto em pixels com zoom 1. Pílula = `.rounded_full()`.
 pub(crate) mod radius {
-    pub(crate) const SM: f32 = 4.;
+    pub(crate) const SM: f32 = 6.;
     pub(crate) const MD: f32 = 8.;
     pub(crate) const LG: f32 = 12.;
 }
@@ -39,15 +40,24 @@ pub(crate) mod radius {
 pub(crate) mod dim {
     pub(crate) const SEGMENT: f32 = 26.;
     /// Altura de botão, busca e segmento.
-    pub(crate) const CONTROL: f32 = SEGMENT + 2. * super::sp::XXS + 2.;
+    pub(crate) const CONTROL: f32 = 32.;
+    pub(crate) const CONTROL_LG: f32 = 40.;
     pub(crate) const ICON_BTN: f32 = 24.;
-    pub(crate) const RAIL_BTN: f32 = 38.;
     pub(crate) const ICON_SM: f32 = 12.;
+    pub(crate) const ICON_MD: f32 = 14.;
     pub(crate) const ICON: f32 = 16.;
+    pub(crate) const ICON_NAV: f32 = 18.;
+    pub(crate) const ICON_XL: f32 = 20.;
     pub(crate) const ICON_LG: f32 = 28.;
-    pub(crate) const AVATAR: f32 = 36.;
-    pub(crate) const RAIL: f32 = 56.;
-    pub(crate) const SIDEBAR: f32 = 300.;
+    pub(crate) const AVATAR: f32 = 40.;
+    pub(crate) const COVER: f32 = 64.;
+    pub(crate) const LOGO: f32 = 36.;
+    pub(crate) const RAIL: f32 = 64.;
+    pub(crate) const NAV_W: f32 = 56.;
+    pub(crate) const NAV_H: f32 = 52.;
+    pub(crate) const SIDEBAR: f32 = 304.;
+    pub(crate) const SWITCH_W: f32 = 32.;
+    pub(crate) const SWITCH_H: f32 = 18.;
 }
 
 /// Medida em pixels que acompanha o zoom. Usar em toda medida e fonte.
@@ -230,7 +240,7 @@ pub(crate) fn window_background(mica: bool) -> WindowBackgroundAppearance {
 pub(crate) fn apply(p: &Pal, zoom: f32, cx: &mut App) {
     Theme::change(if p.dark { ThemeMode::Dark } else { ThemeMode::Light }, None::<&mut Window>, cx);
     Theme::update(cx, |theme| {
-        theme.font_family = "Geist".into();
+        theme.font_family = "Inter".into();
         theme.font_size = px(font::BASE * zoom);
         theme.mono_font_size = px(font::SM * zoom);
         theme.radius = px(radius::MD * zoom);
@@ -273,11 +283,11 @@ pub(crate) fn apply(p: &Pal, zoom: f32, cx: &mut App) {
 pub(crate) fn register_fonts(cx: &mut App) {
     cx.text_system()
         .add_fonts(vec![
-            Cow::Borrowed(include_bytes!("../../assets/fonts/Geist-Regular.ttf").as_slice()),
-            Cow::Borrowed(include_bytes!("../../assets/fonts/Geist-Medium.ttf").as_slice()),
-            Cow::Borrowed(include_bytes!("../../assets/fonts/Geist-SemiBold.ttf").as_slice()),
+            Cow::Borrowed(include_bytes!("../../assets/fonts/Inter-Regular.ttf").as_slice()),
+            Cow::Borrowed(include_bytes!("../../assets/fonts/Inter-Medium.ttf").as_slice()),
+            Cow::Borrowed(include_bytes!("../../assets/fonts/Inter-SemiBold.ttf").as_slice()),
         ])
-        .expect("Geist fonts");
+        .expect("Inter fonts");
 }
 
 #[cfg(test)]
@@ -341,6 +351,10 @@ mod tests {
             check("warn_fg on warn_bg/toast", p.warn_fg, warn_bg_toast, TEXT);
             check("warn_fg on warn badge", p.warn_fg, warn_badge, TEXT);
             check("on_primary on primary", p.on_primary, over(p.primary, base), TEXT);
+            check("on_primary on warn_fg", p.on_primary, over(p.warn_fg, base), TEXT);
+            for (n, s) in [("base", base), ("panel", panel)] {
+                check(&format!("warn_fg on badge/{n}"), p.warn_fg, over(p.badge, s), TEXT);
+            }
             for (n, f) in [("ok", p.flag_ok), ("warn", p.flag_warn), ("danger", p.flag_danger)] {
                 check(&format!("on_flag on flag_{n}"), p.on_flag, over(f, base), TEXT);
             }

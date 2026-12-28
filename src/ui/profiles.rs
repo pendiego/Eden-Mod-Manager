@@ -1,17 +1,18 @@
-//! Perfis de mods do jogo aberto: barra no painel Instalados e diálogo.
+use std::rc::Rc;
 
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Div, Entity, IntoElement, ParentElement as _, Styled as _, Subscription,
+    Anchor, AnyElement, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Styled as _, Subscription,
     Window, div,
 };
 
 use super::dialogs::{ModalKind, actions, body, heading, middle_height, scroll};
 use super::mods::reload_installed;
 use super::theme::{Pal, font, sp, u};
-use super::widgets::{BtnExt as _, Ico, Kind, btn, icon, seg, seg_btn, small, text_box};
-use super::{View, back, block, run};
+use super::widgets::{BtnExt as _, Kind, btn, small, text_box};
+use super::{MenuItem, Pick, View, back, block, menu_btn, menu_items, run};
 use crate::i18n::{self, K, Lang};
 use crate::install::{Destination, InstalledView};
 use crate::profiles::{self, Profile};
@@ -112,20 +113,37 @@ impl View {
             .then(|| self.profiles.list.iter().map(|p| (p.name.clone(), is_active(p, installed))).collect())
     }
 
-    pub(super) fn render_profile_bar(&self, profiles: Vec<(String, bool)>, p: &Pal, cx: &Context<Self>) -> Div {
-        let buttons = profiles.into_iter().enumerate().map(|(n, (name, on))| {
-            seg_btn(("profile", n), name.clone(), on, p, cx)
-                .when(on, |b| b.icon(icon(Ico::Check)))
-                .off(self.busy)
-                .on_click(cx.listener(move |v, _, window, cx| v.apply_profile(name.clone(), window, cx)))
-        });
-        div().flex().px(u(sp::XL)).py(u(sp::MD)).border_b_1().border_color(p.border_soft).child(
-            seg("profiles", self.t(K::Profiles), p).flex_shrink(1.).min_w_0().flex_wrap().children(buttons).child(
-                seg_btn("profiles-manage", self.t(K::ProfileManage), false, p, cx)
-                    .icon(icon(Ico::Plus))
-                    .on_click(cx.listener(|v, _, window, cx| v.open_profiles(window, cx))),
-            ),
-        )
+    pub(super) fn render_profile_bar(
+        &self,
+        profiles: Vec<(String, bool)>,
+        p: &Pal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let current = profiles.iter().find(|(_, on)| *on).map(|(n, _)| n.clone());
+        let label = self.tv(K::ProfileCurrent, &[("name", &current.unwrap_or_else(|| self.t(K::ProfileNone)))]);
+        let items: Vec<MenuItem> = profiles
+            .into_iter()
+            .map(|(name, on)| {
+                let apply = name.clone();
+                let pick: Pick = Rc::new(move |v, window, cx| v.apply_profile(apply.clone(), window, cx));
+                (name, on, pick)
+            })
+            .collect();
+        let manage: [MenuItem; 1] = [(
+            self.t(K::ProfileManage),
+            false,
+            Rc::new(|v: &mut View, window: &mut Window, cx: &mut Context<View>| v.open_profiles(window, cx)),
+        )];
+        let view = cx.weak_entity();
+        menu_btn("profile", label.clone(), p, cx)
+            .w(u(168.))
+            .tooltip(label)
+            .off(self.busy)
+            .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
+                let menu = menu_items(menu, &items, &view);
+                menu_items(menu.separator(), &manage, &view)
+            })
+            .into_any_element()
     }
 
     pub(super) fn render_profiles(&self, p: &Pal, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -142,6 +160,7 @@ impl View {
                 .child(small(mods, p.muted).flex_none())
                 .child(
                     btn(("profile-remove", n), Kind::Danger, p, cx)
+                        .w(u(80.))
                         .label(self.t(K::Remove))
                         .accessibility_label(format!("{}: {name}", self.t(K::Remove)))
                         .off(self.busy)
@@ -150,7 +169,7 @@ impl View {
         });
         body(&title, p)
             .child(heading(title))
-            .child(div().text_size(u(font::MD)).text_color(p.muted).child(self.t(K::ProfileHint)))
+            .child(div().text_size(u(font::MD)).text_color(p.muted).child(self.paired(K::ProfileHint)))
             .child(
                 div()
                     .flex()
@@ -160,6 +179,7 @@ impl View {
                     .child(text_box(&self.profiles.name, self.t(K::ProfileName), p).flex_1().min_w_0())
                     .child(
                         btn("profile-save", Kind::Default, p, cx)
+                            .w(u(144.))
                             .label(self.t(K::ProfileSave))
                             .off(self.busy || empty_name)
                             .on_click(cx.listener(|v, _, window, cx| v.save_profile(window, cx))),
